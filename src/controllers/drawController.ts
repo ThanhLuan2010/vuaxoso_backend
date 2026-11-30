@@ -411,10 +411,16 @@ export const getActiveDraws = async (req: any, res: Response) => {
           let created = 0;
           while (created < needed) {
             const prevDay = new Date(checkDay.getTime() - 24 * 3600 * 1000);
-            const cutoffs = [
-              { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
-              { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
-            ];
+            const is570 = game.code === 'lotto_570';
+            const cutoffs = is570
+              ? [
+                  { close: getVNCutoffDate(checkDay, 12, 30), draw: getVNCutoffDate(checkDay, 12, 45), open: getVNCutoffDate(prevDay, 12, 30) },
+                  { close: getVNCutoffDate(checkDay, 20, 30), draw: getVNCutoffDate(checkDay, 20, 45), open: getVNCutoffDate(prevDay, 20, 30) }
+                ]
+              : [
+                  { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
+                  { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
+                ];
             for (const item of cutoffs) {
               if (item.close > now) {
                 const exists = await Draw.findOne({ game: game._id, closeTime: item.close });

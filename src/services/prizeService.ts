@@ -43,8 +43,8 @@ export const extractCombos = (rawNumbers: string[], requiredSize: number): strin
     if (typeof item !== 'string') continue;
     const trimmed = item.trim();
     if (!trimmed) continue;
-    if (trimmed.includes('&') && (trimmed.includes(',') || trimmed.includes(';') || trimmed.includes('\n'))) {
-      const parts = trimmed.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+    if (trimmed.includes('&')) {
+      const parts = trimmed.split(/[,;\s\n]+/).map(s => s.trim()).filter(Boolean);
       flattened.push(...parts);
     } else {
       flattened.push(trimmed);
@@ -61,8 +61,14 @@ export const extractCombos = (rawNumbers: string[], requiredSize: number): strin
         .split(/[&,;\s-]+/)
         .map(s => s.trim().padStart(2, '0'))
         .filter(s => /^\d{2}$/.test(s));
-      if (parts.length >= requiredSize) {
+      if (parts.length === requiredSize) {
         result.push(parts);
+      } else if (parts.length > requiredSize && parts.length % requiredSize === 0) {
+        for (let i = 0; i < parts.length; i += requiredSize) {
+          result.push(parts.slice(i, i + requiredSize));
+        }
+      } else if (parts.length >= requiredSize) {
+        result.push(parts.slice(0, requiredSize));
       }
     }
     return result;
@@ -80,8 +86,14 @@ export const extractCombos = (rawNumbers: string[], requiredSize: number): strin
         .split(/[,;\s-]+/)
         .map(s => s.trim().padStart(2, '0'))
         .filter(s => /^\d{2}$/.test(s));
-      if (parts.length >= requiredSize) {
+      if (parts.length === requiredSize) {
         result.push(parts);
+      } else if (parts.length > requiredSize && parts.length % requiredSize === 0) {
+        for (let i = 0; i < parts.length; i += requiredSize) {
+          result.push(parts.slice(i, i + requiredSize));
+        }
+      } else if (parts.length >= requiredSize) {
+        result.push(parts.slice(0, requiredSize));
       }
     }
     return result;
@@ -1912,9 +1924,7 @@ export const processDrawResults = async (drawId: string) => {
               let boardPrize = 0;
               const combos = extractCombos(board.numbers || [], 2);
               const comboCount = Math.max(1, combos.length);
-              const betPerCombo = (board.baseCost && board.baseCost > 0)
-                ? board.baseCost
-                : Math.max(1000, Math.round(board.cost / comboCount));
+              const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
 
               combos.forEach((pair) => {
                 if (pair.length >= 2 && pair.every(n => allLast2Set.has(n))) {
@@ -1938,9 +1948,7 @@ export const processDrawResults = async (drawId: string) => {
               let boardPrize = 0;
               const combos = extractCombos(board.numbers || [], 3);
               const comboCount = Math.max(1, combos.length);
-              const betPerCombo = (board.baseCost && board.baseCost > 0)
-                ? board.baseCost
-                : Math.max(1000, Math.round(board.cost / comboCount));
+              const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
 
               combos.forEach((trip) => {
                 if (trip.length >= 3 && trip.every(n => allLast2Set.has(n))) {
@@ -1965,9 +1973,7 @@ export const processDrawResults = async (drawId: string) => {
               let boardPrize = 0;
               const combos = extractCombos(board.numbers || [], 4);
               const comboCount = Math.max(1, combos.length);
-              const betPerCombo = (board.baseCost && board.baseCost > 0)
-                ? board.baseCost
-                : Math.max(1000, Math.round(board.cost / comboCount));
+              const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
 
               combos.forEach((quad) => {
                 if (quad.length >= 4 && quad.every(n => allLast2Set.has(n))) {
@@ -2007,9 +2013,7 @@ export const processDrawResults = async (drawId: string) => {
               let boardPrize = 0;
               const combos = extractCombos(board.numbers || [], sampleK);
               const comboCount = Math.max(1, combos.length);
-              const betPerCombo = (board.baseCost && board.baseCost > 0)
-                ? board.baseCost
-                : Math.max(1000, Math.round(board.cost / comboCount));
+              const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
 
               combos.forEach((combo) => {
                 if (combo.length >= sampleK && combo.every(n => allLast2Set.has(n))) {
@@ -2045,9 +2049,7 @@ export const processDrawResults = async (drawId: string) => {
               let boardPrize = 0;
               const combos = extractCombos(board.numbers || [], requiredSize);
               const comboCount = Math.max(1, combos.length);
-              const betPerCombo = (board.baseCost && board.baseCost > 0)
-                ? board.baseCost
-                : Math.max(1000, Math.round(board.cost / comboCount));
+              const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
 
               combos.forEach((nums) => {
                 if (nums.length >= requiredSize && nums.every(n => !allLast2Set.has(n))) {
