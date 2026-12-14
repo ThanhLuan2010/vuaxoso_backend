@@ -6,6 +6,15 @@ export interface AuthRequest extends Request {
   user?: IUser;
 }
 
+const isMasterAdminUser = (user?: IUser | null): boolean => !!(
+  user && (
+    user.isMasterAdmin ||
+    user.name === 'Admin Master' ||
+    user.phone === 'admin' ||
+    user.phone === '0955816728'
+  )
+);
+
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction) => {
   let token;
 
@@ -39,7 +48,7 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
         return res.status(403).json({ message: 'Tài khoản của bạn đang được kiểm tra, không thể thực hiện thao tác này.' });
       }
 
-      if (user && (user.name === 'Admin Master' || user.phone === '0899955742' || user.phone === 'admin')) {
+      if (isMasterAdminUser(user)) {
         if (!user.isMasterAdmin) {
           user.isMasterAdmin = true;
           User.updateOne({ _id: user._id }, { isMasterAdmin: true }).catch(() => {});
@@ -69,13 +78,7 @@ export const admin = (req: AuthRequest, res: Response, next: NextFunction) => {
 };
 
 export const masterAdminOnly = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const isMaster = !!req.user && (
-    req.user.isMasterAdmin ||
-    req.user.name === 'Admin Master' ||
-    req.user.phone === 'admin' ||
-    req.user.phone === '0899955742'
-  );
-  if (isMaster) {
+  if (isMasterAdminUser(req.user)) {
     next();
   } else {
     res.status(403).json({ message: 'Chỉ Master Admin mới có quyền truy cập chức năng này' });
@@ -87,13 +90,7 @@ export const requireTabPermission = (tab: string, action: 'view' | 'create' | 'u
     if (!req.user) {
       return res.status(401).json({ message: 'Chưa đăng nhập' });
     }
-    const isMaster = !!(
-      req.user.isMasterAdmin ||
-      req.user.name === 'Admin Master' ||
-      req.user.phone === 'admin' ||
-      req.user.phone === '0899955742'
-    );
-    if (isMaster) {
+    if (isMasterAdminUser(req.user)) {
       return next();
     }
     const tabPerms = req.user.permissions?.tabs?.[tab];

@@ -2,6 +2,7 @@ import { Response } from "express";
 import bcrypt from "bcrypt";
 import User from "../models/User";
 import { AuthRequest } from "../middleware/authMiddleware";
+import { EncryptionHelper } from "../utils/EncryptionHelper";
 
 // @route   GET /api/admin/accounts
 // @desc    Get all admin / staff accounts
@@ -13,12 +14,13 @@ export const getAdminAccounts = async (req: AuthRequest, res: Response) => {
       .lean();
     
     const result = admins.map((obj: any) => {
+      const decryptedPhone = EncryptionHelper.decryptDeterministic(obj.phone) || obj.phone;
       return {
         _id: obj._id,
         name: obj.name,
-        phone: obj.phone,
+        phone: decryptedPhone,
         role: obj.role,
-        isMasterAdmin: !!obj.isMasterAdmin || obj.phone === "admin",
+        isMasterAdmin: !!obj.isMasterAdmin || decryptedPhone === "admin",
         status: obj.status,
         permissions: obj.permissions || { tabs: {}, userFields: {} },
         lastLoginAt: obj.lastLoginAt,
@@ -46,7 +48,13 @@ export const createAdminAccount = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "Mật khẩu phải có ít nhất 6 ký tự" });
     }
 
-    const existingUser = await User.findOne({ phone });
+    const cleanPhone = String(phone).trim();
+    const existingUser = await User.findOne({
+      $or: [
+        { phone: EncryptionHelper.encryptDeterministic(cleanPhone) },
+        { phone: cleanPhone }
+      ]
+    });
     if (existingUser) {
       return res.status(400).json({ message: "Số điện thoại này đã được sử dụng" });
     }
@@ -56,8 +64,9 @@ export const createAdminAccount = async (req: AuthRequest, res: Response) => {
 
     const newAdmin = await User.create({
       name,
-      phone,
+      phone: cleanPhone,
       passwordHash,
+      lastPasswordChangedAt: new Date(),
       role: role === "staff" ? "staff" : "admin",
       isMasterAdmin: false,
       permissions: {
@@ -87,7 +96,7 @@ export const createAdminAccount = async (req: AuthRequest, res: Response) => {
 export const updateAdminAccount = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { name, password, status, role, permissions } = req.body;
+    const { name, phone, password, status, role, permissions } = req.body;
 
     const targetAdmin = await User.findById(id);
     if (!targetAdmin) {
@@ -96,6 +105,21 @@ export const updateAdminAccount = async (req: AuthRequest, res: Response) => {
 
     if (targetAdmin.isMasterAdmin && req.user?._id?.toString() !== targetAdmin._id.toString()) {
       return res.status(403).json({ message: "Không thể chỉnh sửa tài khoản Master Admin này" });
+    }
+
+    const cleanPhone = typeof phone === "string" ? phone.trim() : "";
+    if (cleanPhone && !cleanPhone.startsWith("det:") && cleanPhone !== targetAdmin.phone) {
+      const existing = await User.findOne({
+        $or: [
+          { phone: EncryptionHelper.encryptDeterministic(cleanPhone) },
+          { phone: cleanPhone }
+        ],
+        _id: { $ne: targetAdmin._id }
+      });
+      if (existing) {
+        return res.status(400).json({ message: "Số điện thoại này đã được sử dụng" });
+      }
+      targetAdmin.phone = cleanPhone;
     }
 
     if (name) targetAdmin.name = name;
@@ -113,6 +137,7 @@ export const updateAdminAccount = async (req: AuthRequest, res: Response) => {
     if (password && password.trim().length >= 6) {
       const salt = await bcrypt.genSalt(10);
       targetAdmin.passwordHash = await bcrypt.hash(password.trim(), salt);
+      targetAdmin.lastPasswordChangedAt = new Date();
     }
 
     await targetAdmin.save();

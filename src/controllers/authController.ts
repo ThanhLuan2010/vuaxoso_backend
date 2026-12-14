@@ -127,7 +127,7 @@ export const loginUser = async (req: Request, res: Response) => {
         device: device,
       });
 
-      const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0899955742';
+      const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0955816728';
       if (isMaster && !user.isMasterAdmin) {
         user.isMasterAdmin = true;
         await User.updateOne({ _id: user._id }, { isMasterAdmin: true });
@@ -162,7 +162,7 @@ export const getProfile = async (req: any, res: Response) => {
   try {
     const user = await User.findById(req.user.id).select('-passwordHash');
     if (user) {
-      const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0899955742';
+      const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0955816728';
       if (isMaster && !user.isMasterAdmin) {
         user.isMasterAdmin = true;
         await User.updateOne({ _id: user._id }, { isMasterAdmin: true });
@@ -367,6 +367,7 @@ export const changePassword = async (req: any, res: Response) => {
 
     const salt = await bcrypt.genSalt(10);
     user.passwordHash = await bcrypt.hash(newPassword, salt);
+    user.lastPasswordChangedAt = new Date();
 
     await user.save();
 
