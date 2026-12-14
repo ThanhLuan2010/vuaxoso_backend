@@ -15,6 +15,7 @@ export interface IOrder extends Document {
   provinceName?: string;
   drawDate?: string;
   isWinner?: boolean;
+  isSettled?: boolean;
   prizeAmount?: number;
   balanceBefore?: number;
   balanceAfter?: number;
@@ -54,6 +55,7 @@ const orderSchema = new Schema<IOrder>(
     provinceName: { type: String },
     drawDate: { type: String },
     isWinner: { type: Boolean, default: false },
+    isSettled: { type: Boolean, default: false },
     prizeAmount: { type: Number, default: 0 },
     balanceBefore: { type: Number },
     balanceAfter: { type: Number },

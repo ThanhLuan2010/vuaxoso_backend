@@ -123,7 +123,14 @@ export const extractCombos = (rawNumbers: string[], requiredSize: number): strin
   return [];
 };
 
-export const processDrawResults = async (drawId: string) => {
+const sameWinningNumbers = (a?: any[], b?: any[]): boolean =>
+  Array.isArray(a) &&
+  Array.isArray(b) &&
+  a.length > 0 &&
+  a.length === b.length &&
+  a.every((v, i) => String(v) === String(b[i]));
+
+export const processDrawResults = async (drawId: string, options?: { forceReprocess?: boolean }) => {
   try {
     const draw = await Draw.findById(drawId).populate('game');
     if (!draw || draw.status !== 'completed' || !draw.winningNumbers || draw.winningNumbers.length === 0) {
@@ -194,13 +201,15 @@ export const processDrawResults = async (drawId: string) => {
     ];
 
     if (rawDrawCode) {
-      orderConditions.push({ drawId: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
-      orderConditions.push({ drawDate: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
-      orderConditions.push({ drawCode: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
+      const escapedRawCode = rawDrawCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      orderConditions.push({ drawId: { $regex: new RegExp(`(#|^|\\b)${escapedRawCode}(\\b|\\s|$)`, 'i') } });
+      orderConditions.push({ drawDate: { $regex: new RegExp(`#${escapedRawCode}(\\b|\\s|$)`, 'i') } });
+      orderConditions.push({ drawCode: { $regex: new RegExp(`(#|^|\\b)${escapedRawCode}(\\b|\\s|$)`, 'i') } });
     }
 
     if (game.code === 'bingo18' || game.code === 'bingo_18') {
       const codeClean = (cleanDrawCode || rawDrawCode || '').replace(/^#+/, '');
+      const escapedCodeClean = codeClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const numOnly = codeClean.replace(/\D/g, '');
       const intNum = numOnly ? parseInt(numOnly, 10).toString() : '';
       const drawCodeVariants = [
@@ -230,15 +239,21 @@ export const processDrawResults = async (drawId: string) => {
             $or: [
               { drawId: { $in: [...possibleDrawIds, ...drawCodeVariants, ...timeSlotVariants] } },
               { drawDate: { $in: [...drawCodeVariants, ...timeSlotVariants] } },
-              ...(codeClean ? [
-                { drawDate: { $regex: new RegExp(codeClean, 'i') } },
-                { drawId: { $regex: new RegExp(codeClean, 'i') } }
+              ...(escapedCodeClean ? [
+                { drawDate: { $regex: new RegExp(`#${escapedCodeClean}(\\b|\\s|$)`, 'i') } },
+                { drawId: { $regex: new RegExp(`(#|^|\\b)${escapedCodeClean}(\\b|\\s|$)`, 'i') } }
               ] : []),
               {
-                createdAt: {
-                  $gte: new Date(closeTimeDate.getTime() - 20 * 60 * 1000),
-                  $lte: new Date(closeTimeDate.getTime() + 20 * 60 * 1000)
-                }
+                $and: [
+                  { $or: [{ drawId: { $in: [null, '', 'DUMMY_DRAW_ID'] } }, { drawId: { $exists: false } }] },
+                  { $or: [{ drawCode: { $in: [null, ''] } }, { drawCode: { $exists: false } }] },
+                  {
+                    createdAt: {
+                      $gte: new Date(closeTimeDate.getTime() - 20 * 60 * 1000),
+                      $lte: closeTimeDate
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -401,9 +416,21 @@ export const processDrawResults = async (drawId: string) => {
 
     let orders = await Order.find(orderQuery);
     
-    // Chỉ xử lý những vé chưa được dò hoặc chưa trúng thưởng (tránh trả thưởng đúp những vé đã nhận thưởng)
-    orders = orders.filter(o => !o.isWinner || !o.prizeAmount || o.prizeAmount === 0);
+    // Chỉ xử lý những vé chưa được dò thưởng (tránh dò lại vé thua cũ gây spam log/email và tránh trả thưởng đúp)
+    const forceReprocess = options?.forceReprocess === true;
+    orders = orders.filter(o => {
+      if (o.isWinner && o.prizeAmount && o.prizeAmount > 0) return false;
+      if (sameWinningNumbers(o.winningNumbers, draw.winningNumbers)) return false;
+      if (!forceReprocess) {
+        if (o.isSettled) return false;
+        if (o.status === 'completed' && Array.isArray(o.winningNumbers) && o.winningNumbers.length > 0) return false;
+      }
+      return true;
+    });
     console.log(`PrizeService: Tìm thấy ${orders.length} đơn hàng đang chờ dò vé.`);
+    if (orders.length === 0) {
+      return;
+    }
 
     // PASS 1: Keno Jackpot calculation
     let totalJackpotWinners = 0;
@@ -2269,6 +2296,7 @@ export const processDrawResults = async (drawId: string) => {
 
       // --- CẬP NHẬT TRẠNG THÁI ---
       order.status = 'completed';
+      order.isSettled = true;
       order.winningNumbers = draw.winningNumbers;
       
       if (isWinner && prizeAmount > 0) {
@@ -2351,6 +2379,7 @@ export const processDrawResults = async (drawId: string) => {
         console.error(`PrizeService: Lỗi xử lý vé ${order?.orderId}:`, orderErr);
         try {
           order.status = 'completed';
+          order.isSettled = true;
           order.winningNumbers = draw.winningNumbers;
           await order.save();
         } catch (saveFallbackErr) {

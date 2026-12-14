@@ -1236,8 +1236,10 @@ const getOrderById = async (req, res) => {
                 if (drawDoc.drawCode && order.drawCode !== drawDoc.drawCode) {
                     Order_1.default.updateOne({ _id: order._id }, { $set: { drawCode: drawDoc.drawCode, drawId: drawDoc.drawCode } }).catch(() => { });
                 }
-                const isUnsettledOrLost = order.status === "pending" || (!order.isWinner && (!order.prizeAmount || order.prizeAmount === 0));
-                if (isUnsettledOrLost && drawDoc.status === "completed" && drawDoc.winningNumbers && drawDoc.winningNumbers.length > 0) {
+                const isAlreadySettled = Boolean(order.isSettled) ||
+                    (order.status === "completed" && Array.isArray(order.winningNumbers) && order.winningNumbers.length > 0) ||
+                    (Boolean(order.isWinner) && Number(order.prizeAmount) > 0);
+                if (!isAlreadySettled && drawDoc.status === "completed" && drawDoc.winningNumbers && drawDoc.winningNumbers.length > 0) {
                     try {
                         await (0, prizeService_1.processDrawResults)(drawDoc._id.toString());
                     }
@@ -1249,8 +1251,11 @@ const getOrderById = async (req, res) => {
                         order = fresh;
                         order.draw = drawDoc;
                     }
-                    // Lớp bảo vệ dự phòng cấp 2: Nếu order vẫn chưa được tính trúng dù drawDoc đã completed
-                    if (order.status === "pending" || (!order.isWinner && (!order.prizeAmount || order.prizeAmount === 0))) {
+                    // Lớp bảo vệ dự phòng cấp 2: Nếu order vẫn chưa được dò thưởng dù drawDoc đã completed
+                    const isStillUnsettled = !Boolean(order.isSettled) &&
+                        !(order.status === "completed" && Array.isArray(order.winningNumbers) && order.winningNumbers.length > 0) &&
+                        !(Boolean(order.isWinner) && Number(order.prizeAmount) > 0);
+                    if (isStillUnsettled) {
                         let isWin = false;
                         let prize = 0;
                         if (order.gameType === "bingo18" || order.gameType === "bingo_18") {
@@ -1300,6 +1305,7 @@ const getOrderById = async (req, res) => {
                         await Order_1.default.updateOne({ _id: order._id }, {
                             $set: {
                                 status: "completed",
+                                isSettled: true,
                                 isWinner: isWin,
                                 prizeAmount: prize,
                                 winningNumbers: drawDoc.winningNumbers,
@@ -1307,6 +1313,7 @@ const getOrderById = async (req, res) => {
                             }
                         });
                         order.status = "completed";
+                        order.isSettled = true;
                         order.isWinner = isWin;
                         order.prizeAmount = prize;
                         order.winningNumbers = drawDoc.winningNumbers;

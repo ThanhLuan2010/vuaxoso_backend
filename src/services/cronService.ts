@@ -219,6 +219,13 @@ export const ensureUpcomingDraws = async () => {
           lastCloseTime = new Date(last.closeTime);
           const match = last.drawCode.match(/#?(\d+)/);
           if (match) lastDrawNum = parseInt(match[1]);
+        } else {
+          const lastCompleted = await Draw.findOne({ game: kg._id }).sort({ closeTime: -1 });
+          if (lastCompleted) {
+            lastCloseTime = new Date(Math.max(now.getTime(), new Date(lastCompleted.closeTime).getTime()));
+            const match = lastCompleted.drawCode.match(/#?(\d+)/);
+            if (match) lastDrawNum = parseInt(match[1]);
+          }
         }
 
         const durationMinutes = kg.code === 'bingo18' ? 8 : (kg.drawDurationMinutes || 8);

@@ -49,8 +49,8 @@ const extractCombos = (rawNumbers, requiredSize) => {
         const trimmed = item.trim();
         if (!trimmed)
             continue;
-        if (trimmed.includes('&') && (trimmed.includes(',') || trimmed.includes(';') || trimmed.includes('\n'))) {
-            const parts = trimmed.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+        if (trimmed.includes('&')) {
+            const parts = trimmed.split(/[,;\s\n]+/).map(s => s.trim()).filter(Boolean);
             flattened.push(...parts);
         }
         else {
@@ -67,8 +67,16 @@ const extractCombos = (rawNumbers, requiredSize) => {
                 .split(/[&,;\s-]+/)
                 .map(s => s.trim().padStart(2, '0'))
                 .filter(s => /^\d{2}$/.test(s));
-            if (parts.length >= requiredSize) {
+            if (parts.length === requiredSize) {
                 result.push(parts);
+            }
+            else if (parts.length > requiredSize && parts.length % requiredSize === 0) {
+                for (let i = 0; i < parts.length; i += requiredSize) {
+                    result.push(parts.slice(i, i + requiredSize));
+                }
+            }
+            else if (parts.length >= requiredSize) {
+                result.push(parts.slice(0, requiredSize));
             }
         }
         return result;
@@ -84,8 +92,16 @@ const extractCombos = (rawNumbers, requiredSize) => {
                 .split(/[,;\s-]+/)
                 .map(s => s.trim().padStart(2, '0'))
                 .filter(s => /^\d{2}$/.test(s));
-            if (parts.length >= requiredSize) {
+            if (parts.length === requiredSize) {
                 result.push(parts);
+            }
+            else if (parts.length > requiredSize && parts.length % requiredSize === 0) {
+                for (let i = 0; i < parts.length; i += requiredSize) {
+                    result.push(parts.slice(i, i + requiredSize));
+                }
+            }
+            else if (parts.length >= requiredSize) {
+                result.push(parts.slice(0, requiredSize));
             }
         }
         return result;
@@ -114,7 +130,12 @@ const extractCombos = (rawNumbers, requiredSize) => {
     return [];
 };
 exports.extractCombos = extractCombos;
-const processDrawResults = async (drawId) => {
+const sameWinningNumbers = (a, b) => Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length > 0 &&
+    a.length === b.length &&
+    a.every((v, i) => String(v) === String(b[i]));
+const processDrawResults = async (drawId, options) => {
     try {
         const draw = await Draw_1.default.findById(drawId).populate('game');
         if (!draw || draw.status !== 'completed' || !draw.winningNumbers || draw.winningNumbers.length === 0) {
@@ -176,12 +197,14 @@ const processDrawResults = async (drawId) => {
             { drawCode: { $in: possibleDrawIds } }
         ];
         if (rawDrawCode) {
-            orderConditions.push({ drawId: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
-            orderConditions.push({ drawDate: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
-            orderConditions.push({ drawCode: { $regex: new RegExp(`(#|^|\\b)${rawDrawCode}(\\b|\\s|$)`, 'i') } });
+            const escapedRawCode = rawDrawCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            orderConditions.push({ drawId: { $regex: new RegExp(`(#|^|\\b)${escapedRawCode}(\\b|\\s|$)`, 'i') } });
+            orderConditions.push({ drawDate: { $regex: new RegExp(`#${escapedRawCode}(\\b|\\s|$)`, 'i') } });
+            orderConditions.push({ drawCode: { $regex: new RegExp(`(#|^|\\b)${escapedRawCode}(\\b|\\s|$)`, 'i') } });
         }
         if (game.code === 'bingo18' || game.code === 'bingo_18') {
             const codeClean = (cleanDrawCode || rawDrawCode || '').replace(/^#+/, '');
+            const escapedCodeClean = codeClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const numOnly = codeClean.replace(/\D/g, '');
             const intNum = numOnly ? parseInt(numOnly, 10).toString() : '';
             const drawCodeVariants = [
@@ -209,15 +232,21 @@ const processDrawResults = async (drawId) => {
                         $or: [
                             { drawId: { $in: [...possibleDrawIds, ...drawCodeVariants, ...timeSlotVariants] } },
                             { drawDate: { $in: [...drawCodeVariants, ...timeSlotVariants] } },
-                            ...(codeClean ? [
-                                { drawDate: { $regex: new RegExp(codeClean, 'i') } },
-                                { drawId: { $regex: new RegExp(codeClean, 'i') } }
+                            ...(escapedCodeClean ? [
+                                { drawDate: { $regex: new RegExp(`#${escapedCodeClean}(\\b|\\s|$)`, 'i') } },
+                                { drawId: { $regex: new RegExp(`(#|^|\\b)${escapedCodeClean}(\\b|\\s|$)`, 'i') } }
                             ] : []),
                             {
-                                createdAt: {
-                                    $gte: new Date(closeTimeDate.getTime() - 20 * 60 * 1000),
-                                    $lte: new Date(closeTimeDate.getTime() + 20 * 60 * 1000)
-                                }
+                                $and: [
+                                    { $or: [{ drawId: { $in: [null, '', 'DUMMY_DRAW_ID'] } }, { drawId: { $exists: false } }] },
+                                    { $or: [{ drawCode: { $in: [null, ''] } }, { drawCode: { $exists: false } }] },
+                                    {
+                                        createdAt: {
+                                            $gte: new Date(closeTimeDate.getTime() - 20 * 60 * 1000),
+                                            $lte: closeTimeDate
+                                        }
+                                    }
+                                ]
                             }
                         ]
                     }
@@ -379,9 +408,25 @@ const processDrawResults = async (drawId) => {
             orderQuery.gameType = game.code;
         }
         let orders = await Order_1.default.find(orderQuery);
-        // Chỉ xử lý những vé chưa được dò hoặc chưa trúng thưởng (tránh trả thưởng đúp những vé đã nhận thưởng)
-        orders = orders.filter(o => !o.isWinner || !o.prizeAmount || o.prizeAmount === 0);
+        // Chỉ xử lý những vé chưa được dò thưởng (tránh dò lại vé thua cũ gây spam log/email và tránh trả thưởng đúp)
+        const forceReprocess = options?.forceReprocess === true;
+        orders = orders.filter(o => {
+            if (o.isWinner && o.prizeAmount && o.prizeAmount > 0)
+                return false;
+            if (sameWinningNumbers(o.winningNumbers, draw.winningNumbers))
+                return false;
+            if (!forceReprocess) {
+                if (o.isSettled)
+                    return false;
+                if (o.status === 'completed' && Array.isArray(o.winningNumbers) && o.winningNumbers.length > 0)
+                    return false;
+            }
+            return true;
+        });
         console.log(`PrizeService: Tìm thấy ${orders.length} đơn hàng đang chờ dò vé.`);
+        if (orders.length === 0) {
+            return;
+        }
         // PASS 1: Keno Jackpot calculation
         let totalJackpotWinners = 0;
         if (game.code === 'keno') {
@@ -2014,9 +2059,7 @@ const processDrawResults = async (drawId) => {
                                 let boardPrize = 0;
                                 const combos = (0, exports.extractCombos)(board.numbers || [], 2);
                                 const comboCount = Math.max(1, combos.length);
-                                const betPerCombo = (board.baseCost && board.baseCost > 0)
-                                    ? board.baseCost
-                                    : Math.max(1000, Math.round(board.cost / comboCount));
+                                const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
                                 combos.forEach((pair) => {
                                     if (pair.length >= 2 && pair.every(n => allLast2Set.has(n))) {
                                         boardPrize += Math.round(betPerCombo * rate);
@@ -2037,9 +2080,7 @@ const processDrawResults = async (drawId) => {
                                 let boardPrize = 0;
                                 const combos = (0, exports.extractCombos)(board.numbers || [], 3);
                                 const comboCount = Math.max(1, combos.length);
-                                const betPerCombo = (board.baseCost && board.baseCost > 0)
-                                    ? board.baseCost
-                                    : Math.max(1000, Math.round(board.cost / comboCount));
+                                const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
                                 combos.forEach((trip) => {
                                     if (trip.length >= 3 && trip.every(n => allLast2Set.has(n))) {
                                         boardPrize += Math.round(betPerCombo * rate);
@@ -2061,9 +2102,7 @@ const processDrawResults = async (drawId) => {
                                 let boardPrize = 0;
                                 const combos = (0, exports.extractCombos)(board.numbers || [], 4);
                                 const comboCount = Math.max(1, combos.length);
-                                const betPerCombo = (board.baseCost && board.baseCost > 0)
-                                    ? board.baseCost
-                                    : Math.max(1000, Math.round(board.cost / comboCount));
+                                const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
                                 combos.forEach((quad) => {
                                     if (quad.length >= 4 && quad.every(n => allLast2Set.has(n))) {
                                         boardPrize += Math.round(betPerCombo * rate);
@@ -2102,9 +2141,7 @@ const processDrawResults = async (drawId) => {
                                 let boardPrize = 0;
                                 const combos = (0, exports.extractCombos)(board.numbers || [], sampleK);
                                 const comboCount = Math.max(1, combos.length);
-                                const betPerCombo = (board.baseCost && board.baseCost > 0)
-                                    ? board.baseCost
-                                    : Math.max(1000, Math.round(board.cost / comboCount));
+                                const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
                                 combos.forEach((combo) => {
                                     if (combo.length >= sampleK && combo.every(n => allLast2Set.has(n))) {
                                         boardPrize += Math.round(betPerCombo * rate);
@@ -2140,9 +2177,7 @@ const processDrawResults = async (drawId) => {
                                 let boardPrize = 0;
                                 const combos = (0, exports.extractCombos)(board.numbers || [], requiredSize);
                                 const comboCount = Math.max(1, combos.length);
-                                const betPerCombo = (board.baseCost && board.baseCost > 0)
-                                    ? board.baseCost
-                                    : Math.max(1000, Math.round(board.cost / comboCount));
+                                const betPerCombo = Math.max(1000, Math.round(board.cost / comboCount));
                                 combos.forEach((nums) => {
                                     if (nums.length >= requiredSize && nums.every(n => !allLast2Set.has(n))) {
                                         boardPrize += Math.round(betPerCombo * rate);
@@ -2373,6 +2408,7 @@ const processDrawResults = async (drawId) => {
                 }
                 // --- CẬP NHẬT TRẠNG THÁI ---
                 order.status = 'completed';
+                order.isSettled = true;
                 order.winningNumbers = draw.winningNumbers;
                 if (isWinner && prizeAmount > 0) {
                     order.isWinner = true;
@@ -2449,6 +2485,7 @@ const processDrawResults = async (drawId) => {
                 console.error(`PrizeService: Lỗi xử lý vé ${order?.orderId}:`, orderErr);
                 try {
                     order.status = 'completed';
+                    order.isSettled = true;
                     order.winningNumbers = draw.winningNumbers;
                     await order.save();
                 }

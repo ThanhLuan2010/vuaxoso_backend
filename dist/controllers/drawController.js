@@ -277,7 +277,12 @@ const getActiveDraws = async (req, res) => {
                 });
                 for (const d of expiredDraws) {
                     let winningNumbers = [];
-                    if (game.code === 'bingo18') {
+                    if (game.riggedResult) {
+                        winningNumbers = game.riggedResult.split(',').map((n) => n.trim()).filter(Boolean);
+                        game.riggedResult = '';
+                        await game.save();
+                    }
+                    else if (game.code === 'bingo18') {
                         for (let i = 0; i < 3; i++) {
                             winningNumbers.push((Math.floor(Math.random() * 6) + 1).toString());
                         }
@@ -373,10 +378,16 @@ const getActiveDraws = async (req, res) => {
                     let created = 0;
                     while (created < needed) {
                         const prevDay = new Date(checkDay.getTime() - 24 * 3600 * 1000);
-                        const cutoffs = [
-                            { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
-                            { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
-                        ];
+                        const is570 = game.code === 'lotto_570';
+                        const cutoffs = is570
+                            ? [
+                                { close: getVNCutoffDate(checkDay, 12, 30), draw: getVNCutoffDate(checkDay, 12, 45), open: getVNCutoffDate(prevDay, 12, 30) },
+                                { close: getVNCutoffDate(checkDay, 20, 30), draw: getVNCutoffDate(checkDay, 20, 45), open: getVNCutoffDate(prevDay, 20, 30) }
+                            ]
+                            : [
+                                { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
+                                { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
+                            ];
                         for (const item of cutoffs) {
                             if (item.close > now) {
                                 const exists = await Draw_1.default.findOne({ game: game._id, closeTime: item.close });
@@ -829,7 +840,7 @@ const enterResults = async (req, res) => {
         draw.status = 'completed';
         await draw.save();
         // Chạy logic dò vé để trả thưởng cho User (Phase 3)
-        await (0, prizeService_1.processDrawResults)(draw._id.toString());
+        await (0, prizeService_1.processDrawResults)(draw._id.toString(), { forceReprocess: true });
         // Nếu là kỳ quay Miền Bắc (MB), tự động đồng bộ kết quả cho 4 game điện toán theo KQ MB
         if (gameCurrent && gameCurrent.code === 'MB' && draw.winningNumbers && draw.winningNumbers.length >= 27) {
             (0, exports.syncMbResultsToDienToan)(draw).catch(e => console.error('enterResults syncMbResultsToDienToan error:', e));
@@ -1010,7 +1021,7 @@ const updateDraw = async (req, res) => {
         }
         await draw.save();
         if (draw.winningNumbers && draw.winningNumbers.length > 0 && draw.status === 'completed') {
-            await (0, prizeService_1.processDrawResults)(draw._id.toString());
+            await (0, prizeService_1.processDrawResults)(draw._id.toString(), { forceReprocess: true });
             const gameCurrent = draw.game;
             if (gameCurrent && gameCurrent.code === 'MB' && draw.winningNumbers.length >= 27) {
                 (0, exports.syncMbResultsToDienToan)(draw).catch(e => console.error('updateDraw syncMbResultsToDienToan error:', e));

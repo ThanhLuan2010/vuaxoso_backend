@@ -316,7 +316,11 @@ export const getActiveDraws = async (req: any, res: Response) => {
 
         for (const d of expiredDraws) {
           let winningNumbers: string[] = [];
-          if (game.code === 'bingo18') {
+          if (game.riggedResult) {
+            winningNumbers = game.riggedResult.split(',').map((n: string) => n.trim()).filter(Boolean);
+            game.riggedResult = '';
+            await game.save();
+          } else if (game.code === 'bingo18') {
             for (let i = 0; i < 3; i++) {
               winningNumbers.push((Math.floor(Math.random() * 6) + 1).toString());
             }
@@ -890,7 +894,7 @@ export const enterResults = async (req: any, res: Response) => {
     await draw.save();
 
     // Chạy logic dò vé để trả thưởng cho User (Phase 3)
-    await processDrawResults(draw._id.toString());
+    await processDrawResults(draw._id.toString(), { forceReprocess: true });
 
     // Nếu là kỳ quay Miền Bắc (MB), tự động đồng bộ kết quả cho 4 game điện toán theo KQ MB
     if (gameCurrent && gameCurrent.code === 'MB' && draw.winningNumbers && draw.winningNumbers.length >= 27) {
@@ -1074,7 +1078,7 @@ export const updateDraw = async (req: any, res: Response) => {
     await draw.save();
 
     if (draw.winningNumbers && draw.winningNumbers.length > 0 && draw.status === 'completed') {
-      await processDrawResults(draw._id.toString());
+      await processDrawResults(draw._id.toString(), { forceReprocess: true });
 
       const gameCurrent = draw.game as any;
       if (gameCurrent && gameCurrent.code === 'MB' && draw.winningNumbers.length >= 27) {

@@ -60,6 +60,7 @@ const orderSchema = new mongoose_1.Schema({
     provinceName: { type: String },
     drawDate: { type: String },
     isWinner: { type: Boolean, default: false },
+    isSettled: { type: Boolean, default: false },
     prizeAmount: { type: Number, default: 0 },
     balanceBefore: { type: Number },
     balanceAfter: { type: Number },
