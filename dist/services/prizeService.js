@@ -1241,7 +1241,7 @@ const processDrawResults = async (drawId, options) => {
                                 const p = pType.toLowerCase();
                                 if (p.includes('1k'))
                                     return 1;
-                                if (p.includes('lô 2 số đầu') || p.includes('lo 2 so dau'))
+                                if (p.includes('lô 2 số đầu') || p.includes('lo 2 so dau') || p.includes('lô 2 đầu số') || p.includes('lo 2 dau so'))
                                     return isMB ? 27 : 18;
                                 if (p.includes('lô 2 số') || p.includes('lo 2 so'))
                                     return isMB ? 27 : 18;
@@ -1898,7 +1898,8 @@ const processDrawResults = async (drawId, options) => {
                                 const rate = (game.payoutRates && (game.payoutRates['Lô 2 số'] || game.payoutRates['lo_2_so'])) ?? 99.9;
                                 let boardPrize = 0;
                                 board.numbers.forEach((numStr) => {
-                                    const hitCount = allLast2.filter(n => n === numStr).length;
+                                    const cleanNum = String(numStr || '').trim().padStart(2, '0');
+                                    const hitCount = allLast2.filter(n => n === cleanNum).length;
                                     if (hitCount > 0) {
                                         boardPrize += hitCount * Math.round(betPerNum * rate);
                                     }
@@ -1908,12 +1909,15 @@ const processDrawResults = async (drawId, options) => {
                                     prizeAmount += boardPrize;
                                 }
                             }
-                            // 4.8. Lô 2 số đầu
-                            else if (pTypeLower === 'lô 2 số đầu' || pTypeLower === 'lo 2 so dau') {
+                            // 4.8. Lô 2 số đầu (2 số đầu tiên của tất cả các giải)
+                            else if (!pTypeLower.includes('1k') && (pTypeLower === 'lô 2 số đầu' || pTypeLower === 'lo 2 so dau' ||
+                                pTypeLower.includes('lô 2 số đầu') || pTypeLower.includes('lo 2 so dau') ||
+                                pTypeLower.includes('lô 2 đầu số') || pTypeLower.includes('lo 2 dau so'))) {
                                 const rate = (game.payoutRates && (game.payoutRates['Lô 2 số đầu'] || game.payoutRates['lo_2_so_dau'])) ?? 99.9;
                                 let boardPrize = 0;
                                 board.numbers.forEach((numStr) => {
-                                    const hitCount = allFirst2.filter(n => n === numStr).length;
+                                    const cleanNum = String(numStr || '').trim().padStart(2, '0');
+                                    const hitCount = allFirst2.filter(n => n === cleanNum).length;
                                     if (hitCount > 0) {
                                         boardPrize += hitCount * Math.round(betPerNum * rate);
                                     }
@@ -1929,7 +1933,8 @@ const processDrawResults = async (drawId, options) => {
                                 const rate = (game.payoutRates && (game.payoutRates['Lô 2 số 1k'] || game.payoutRates['lo_2_so_1k'])) ?? defaultRate;
                                 let boardPrize = 0;
                                 board.numbers.forEach((numStr) => {
-                                    const hitCount = allLast2.filter(n => n === numStr).length;
+                                    const cleanNum = String(numStr || '').trim().padStart(2, '0');
+                                    const hitCount = allLast2.filter(n => n === cleanNum).length;
                                     if (hitCount > 0) {
                                         boardPrize += hitCount * Math.round(betPerNum * rate);
                                     }
@@ -1939,13 +1944,15 @@ const processDrawResults = async (drawId, options) => {
                                     prizeAmount += boardPrize;
                                 }
                             }
-                            // 4.10. Lô 2 số đầu 1k
-                            else if (pTypeLower === 'lô 2 số đầu 1k' || pTypeLower === 'lo 2 so dau 1k') {
+                            // 4.10. Lô 2 số đầu 1k (2 số đầu tiên của tất cả các giải)
+                            else if (pTypeLower === 'lô 2 số đầu 1k' || pTypeLower === 'lo 2 so dau 1k' ||
+                                ((pTypeLower.includes('lô 2 số đầu') || pTypeLower.includes('lo 2 so dau') || pTypeLower.includes('lô 2 đầu số') || pTypeLower.includes('lo 2 dau so')) && pTypeLower.includes('1k'))) {
                                 const defaultRate = isMB ? 3.7 : 5.445;
                                 const rate = (game.payoutRates && (game.payoutRates['Lô 2 số đầu 1k'] || game.payoutRates['lo_2_so_dau_1k'])) ?? defaultRate;
                                 let boardPrize = 0;
                                 board.numbers.forEach((numStr) => {
-                                    const hitCount = allFirst2.filter(n => n === numStr).length;
+                                    const cleanNum = String(numStr || '').trim().padStart(2, '0');
+                                    const hitCount = allFirst2.filter(n => n === cleanNum).length;
                                     if (hitCount > 0) {
                                         boardPrize += hitCount * Math.round(betPerNum * rate);
                                     }

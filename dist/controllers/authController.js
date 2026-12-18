@@ -122,7 +122,7 @@ const loginUser = async (req, res) => {
                 ip: ip,
                 device: device,
             });
-            const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0899955742';
+            const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0955816728';
             if (isMaster && !user.isMasterAdmin) {
                 user.isMasterAdmin = true;
                 await User_1.default.updateOne({ _id: user._id }, { isMasterAdmin: true });
@@ -158,7 +158,7 @@ const getProfile = async (req, res) => {
     try {
         const user = await User_1.default.findById(req.user.id).select('-passwordHash');
         if (user) {
-            const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0899955742';
+            const isMaster = !!user.isMasterAdmin || user.name === 'Admin Master' || user.phone === 'admin' || user.phone === '0955816728';
             if (isMaster && !user.isMasterAdmin) {
                 user.isMasterAdmin = true;
                 await User_1.default.updateOne({ _id: user._id }, { isMasterAdmin: true });
@@ -340,6 +340,7 @@ const changePassword = async (req, res) => {
         }
         const salt = await bcrypt_1.default.genSalt(10);
         user.passwordHash = await bcrypt_1.default.hash(newPassword, salt);
+        user.lastPasswordChangedAt = new Date();
         await user.save();
         res.json({ message: 'Đổi mật khẩu thành công' });
     }

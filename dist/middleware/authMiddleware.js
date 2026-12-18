@@ -6,6 +6,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.requireTabPermission = exports.masterAdminOnly = exports.admin = exports.protect = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const User_1 = __importDefault(require("../models/User"));
+const isMasterAdminUser = (user) => !!(user && (user.isMasterAdmin ||
+    user.name === 'Admin Master' ||
+    user.phone === 'admin' ||
+    user.phone === '0955816728'));
 const protect = async (req, res, next) => {
     let token;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -32,7 +36,7 @@ const protect = async (req, res, next) => {
             if (user.status === 'review' && req.method !== 'GET') {
                 return res.status(403).json({ message: 'Tài khoản của bạn đang được kiểm tra, không thể thực hiện thao tác này.' });
             }
-            if (user && (user.name === 'Admin Master' || user.phone === '0899955742' || user.phone === 'admin')) {
+            if (isMasterAdminUser(user)) {
                 if (!user.isMasterAdmin) {
                     user.isMasterAdmin = true;
                     User_1.default.updateOne({ _id: user._id }, { isMasterAdmin: true }).catch(() => { });
@@ -61,11 +65,7 @@ const admin = (req, res, next) => {
 };
 exports.admin = admin;
 const masterAdminOnly = (req, res, next) => {
-    const isMaster = !!req.user && (req.user.isMasterAdmin ||
-        req.user.name === 'Admin Master' ||
-        req.user.phone === 'admin' ||
-        req.user.phone === '0899955742');
-    if (isMaster) {
+    if (isMasterAdminUser(req.user)) {
         next();
     }
     else {
@@ -78,11 +78,7 @@ const requireTabPermission = (tab, action) => {
         if (!req.user) {
             return res.status(401).json({ message: 'Chưa đăng nhập' });
         }
-        const isMaster = !!(req.user.isMasterAdmin ||
-            req.user.name === 'Admin Master' ||
-            req.user.phone === 'admin' ||
-            req.user.phone === '0899955742');
-        if (isMaster) {
+        if (isMasterAdminUser(req.user)) {
             return next();
         }
         const tabPerms = req.user.permissions?.tabs?.[tab];
