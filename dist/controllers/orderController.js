@@ -1345,83 +1345,161 @@ const getOrderById = async (req, res) => {
     }
 };
 exports.getOrderById = getOrderById;
-// Admin
-const getAllOrders = async (req, res) => {
-    try {
-        const { date, startDate, endDate, search, page, limit, result, province, minBet, minWin } = req.query;
-        const andConditions = [];
-        const effectiveStart = startDate || (date && !endDate ? date : undefined);
-        const effectiveEnd = endDate || (date && !startDate ? date : undefined);
-        if (effectiveStart || effectiveEnd) {
-            const dateFilter = {};
-            if (effectiveStart) {
-                const sStr = effectiveStart;
-                const start = sStr.length <= 10 ? new Date(`${sStr}T00:00:00+07:00`) : new Date(sStr);
-                dateFilter.$gte = start;
-            }
-            if (effectiveEnd) {
-                const eStr = effectiveEnd;
-                const end = eStr.length <= 10 ? new Date(`${eStr}T23:59:59.999+07:00`) : new Date(eStr);
-                dateFilter.$lte = end;
-            }
-            andConditions.push({ createdAt: dateFilter });
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const buildOrderAdminConditions = async (params) => {
+    const { date, startDate, endDate, search, result, province, minBet, minWin, userId, playType, orderId, number, drawCode, } = params || {};
+    const andConditions = [];
+    const effectiveStart = startDate || (date && !endDate ? date : undefined);
+    const effectiveEnd = endDate || (date && !startDate ? date : undefined);
+    if (effectiveStart || effectiveEnd) {
+        const dateFilter = {};
+        if (effectiveStart) {
+            const sStr = effectiveStart;
+            const start = sStr.length <= 10 ? new Date(`${sStr}T00:00:00+07:00`) : new Date(sStr);
+            dateFilter.$gte = start;
         }
-        if (req.query.search) {
-            const searchStr = req.query.search;
-            const searchRegex = new RegExp(searchStr, "i");
-            const exactEncryptedPhone = EncryptionHelper_1.EncryptionHelper.encryptDeterministic(searchStr);
-            const users = await User_1.default.find({
-                $or: [{ name: searchRegex }, { phone: searchRegex }, { phone: exactEncryptedPhone }]
-            }).select("_id");
-            const userIds = users.map(u => u._id);
+        if (effectiveEnd) {
+            const eStr = effectiveEnd;
+            const end = eStr.length <= 10 ? new Date(`${eStr}T23:59:59.999+07:00`) : new Date(eStr);
+            dateFilter.$lte = end;
+        }
+        andConditions.push({ createdAt: dateFilter });
+    }
+    if (userId) {
+        andConditions.push({ user: userId });
+    }
+    else if (search && String(search).trim()) {
+        const searchStr = String(search).trim();
+        const searchRegex = new RegExp(escapeRegex(searchStr), "i");
+        const exactEncryptedPhone = EncryptionHelper_1.EncryptionHelper.encryptDeterministic(searchStr);
+        const users = await User_1.default.find({
+            $or: [{ name: searchRegex }, { phone: searchRegex }, { phone: exactEncryptedPhone }]
+        }).select("_id");
+        const userIds = users.map(u => u._id);
+        andConditions.push({
+            $or: [
+                { orderId: searchRegex },
+                { user: { $in: userIds } }
+            ]
+        });
+    }
+    if (orderId && String(orderId).trim()) {
+        const cleanOrderId = String(orderId).trim().replace(/^#/, "");
+        if (cleanOrderId) {
+            const orderRegex = new RegExp(escapeRegex(cleanOrderId), "i");
+            andConditions.push({ orderId: orderRegex });
+        }
+    }
+    if (playType && String(playType).trim() && String(playType).trim().toLowerCase() !== "all") {
+        const cleanPlayType = String(playType).trim();
+        const playTypeRegex = new RegExp(escapeRegex(cleanPlayType), "i");
+        andConditions.push({
+            $or: [
+                { playType: playTypeRegex },
+                { "items.playType": playTypeRegex }
+            ]
+        });
+    }
+    if (number && String(number).trim()) {
+        const rawNum = String(number).trim();
+        const tokens = rawNum.split(/[,;\s]+/).map(t => t.trim()).filter(Boolean);
+        if (tokens.length > 0) {
+            const tokenConditions = tokens.map(tok => {
+                const escapedTok = escapeRegex(tok);
+                const tokenRegex = new RegExp(`(^|[^0-9a-zA-ZÀ-ỹ])${escapedTok}([^0-9a-zA-ZÀ-ỹ]|$)`, "i");
+                return {
+                    $or: [
+                        { "items.numbers": tokenRegex },
+                        { numbers: tokenRegex }
+                    ]
+                };
+            });
+            if (tokenConditions.length === 1) {
+                andConditions.push(tokenConditions[0]);
+            }
+            else {
+                andConditions.push({ $or: tokenConditions });
+            }
+        }
+    }
+    if (drawCode && String(drawCode).trim()) {
+        const rawDraw = String(drawCode).trim();
+        const cleanDraw = rawDraw.replace(/^#/, "").trim();
+        const drawRegex = new RegExp(escapeRegex(cleanDraw || rawDraw), "i");
+        const matchingDraws = await Draw_1.default.find({
+            drawCode: drawRegex
+        }).select("_id drawCode").lean();
+        const matchedDrawIds = [];
+        const matchedDrawCodes = [];
+        matchingDraws.forEach((d) => {
+            if (d._id)
+                matchedDrawIds.push(d._id.toString());
+            if (d.drawCode) {
+                matchedDrawCodes.push(d.drawCode);
+                matchedDrawCodes.push(String(d.drawCode).replace(/^#/, ""));
+            }
+        });
+        const drawOrConditions = [
+            { drawCode: drawRegex },
+            { drawId: drawRegex },
+            { drawDate: drawRegex }
+        ];
+        if (matchedDrawIds.length > 0) {
+            drawOrConditions.push({ drawId: { $in: matchedDrawIds } });
+        }
+        if (matchedDrawCodes.length > 0) {
+            drawOrConditions.push({ drawCode: { $in: matchedDrawCodes } });
+            drawOrConditions.push({ drawId: { $in: matchedDrawCodes } });
+        }
+        andConditions.push({ $or: drawOrConditions });
+    }
+    if (result && result !== "all") {
+        if (result === "win") {
             andConditions.push({
+                status: { $ne: "cancelled" },
+                $or: [{ isWinner: true }, { prizeAmount: { $gt: 0 } }]
+            });
+        }
+        else if (result === "lose") {
+            andConditions.push({
+                status: { $ne: "cancelled" },
+                isWinner: { $ne: true },
+                $or: [{ prizeAmount: { $lte: 0 } }, { prizeAmount: { $exists: false } }],
+                "winningNumbers.0": { $exists: true }
+            });
+        }
+        else if (result === "pending") {
+            andConditions.push({
+                status: { $ne: "cancelled" },
                 $or: [
-                    { orderId: searchRegex },
-                    { user: { $in: userIds } }
+                    { winningNumbers: { $exists: false } },
+                    { winningNumbers: { $size: 0 } },
+                    { winningNumbers: null }
                 ]
             });
         }
-        if (result && result !== "all") {
-            if (result === "win") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    $or: [{ isWinner: true }, { prizeAmount: { $gt: 0 } }]
-                });
-            }
-            else if (result === "lose") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    isWinner: { $ne: true },
-                    $or: [{ prizeAmount: { $lte: 0 } }, { prizeAmount: { $exists: false } }],
-                    "winningNumbers.0": { $exists: true }
-                });
-            }
-            else if (result === "pending") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    $or: [
-                        { winningNumbers: { $exists: false } },
-                        { winningNumbers: { $size: 0 } },
-                        { winningNumbers: null }
-                    ]
-                });
-            }
-            else if (result === "cancelled") {
-                andConditions.push({ status: "cancelled" });
-            }
+        else if (result === "cancelled") {
+            andConditions.push({ status: "cancelled" });
         }
-        if (province && province !== "all") {
-            andConditions.push({
-                $or: [{ provinceName: province }, { gameType: province }]
-            });
-        }
-        if (minBet) {
-            andConditions.push({ totalCost: { $gte: Number(minBet) } });
-        }
-        if (minWin) {
-            andConditions.push({ prizeAmount: { $gte: Number(minWin) } });
-        }
-        const query = andConditions.length > 0 ? { $and: andConditions } : {};
+    }
+    if (province && province !== "all") {
+        andConditions.push({
+            $or: [{ provinceName: province }, { gameType: province }]
+        });
+    }
+    if (minBet) {
+        andConditions.push({ totalCost: { $gte: Number(minBet) } });
+    }
+    if (minWin) {
+        andConditions.push({ prizeAmount: { $gte: Number(minWin) } });
+    }
+    return andConditions.length > 0 ? { $and: andConditions } : {};
+};
+// Admin
+const getAllOrders = async (req, res) => {
+    try {
+        const { page, limit } = req.query;
+        const query = await buildOrderAdminConditions(req.query);
         const pageNum = page ? parseInt(page) : undefined;
         const limitNum = limit ? parseInt(limit) : 10;
         const total = await Order_1.default.countDocuments(query);
@@ -1478,83 +1556,7 @@ const getAllOrders = async (req, res) => {
 exports.getAllOrders = getAllOrders;
 const getOrderSummary = async (req, res) => {
     try {
-        const { date, startDate, endDate, search, result, province, minBet, minWin, userId } = req.query;
-        const andConditions = [];
-        const effectiveStart = startDate || (date && !endDate ? date : undefined);
-        const effectiveEnd = endDate || (date && !startDate ? date : undefined);
-        if (effectiveStart || effectiveEnd) {
-            const dateFilter = {};
-            if (effectiveStart) {
-                const sStr = effectiveStart;
-                const start = sStr.length <= 10 ? new Date(`${sStr}T00:00:00+07:00`) : new Date(sStr);
-                dateFilter.$gte = start;
-            }
-            if (effectiveEnd) {
-                const eStr = effectiveEnd;
-                const end = eStr.length <= 10 ? new Date(`${eStr}T23:59:59.999+07:00`) : new Date(eStr);
-                dateFilter.$lte = end;
-            }
-            andConditions.push({ createdAt: dateFilter });
-        }
-        if (userId) {
-            andConditions.push({ user: userId });
-        }
-        else if (search && search.trim()) {
-            const searchStr = search.trim();
-            const searchRegex = new RegExp(searchStr, "i");
-            const exactEncryptedPhone = EncryptionHelper_1.EncryptionHelper.encryptDeterministic(searchStr);
-            const users = await User_1.default.find({
-                $or: [{ name: searchRegex }, { phone: searchRegex }, { phone: exactEncryptedPhone }]
-            }).select("_id");
-            const userIds = users.map(u => u._id);
-            andConditions.push({
-                $or: [
-                    { orderId: searchRegex },
-                    { user: { $in: userIds } }
-                ]
-            });
-        }
-        if (result && result !== "all") {
-            if (result === "win") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    $or: [{ isWinner: true }, { prizeAmount: { $gt: 0 } }]
-                });
-            }
-            else if (result === "lose") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    isWinner: { $ne: true },
-                    $or: [{ prizeAmount: { $lte: 0 } }, { prizeAmount: { $exists: false } }],
-                    "winningNumbers.0": { $exists: true }
-                });
-            }
-            else if (result === "pending") {
-                andConditions.push({
-                    status: { $ne: "cancelled" },
-                    $or: [
-                        { winningNumbers: { $exists: false } },
-                        { winningNumbers: { $size: 0 } },
-                        { winningNumbers: null }
-                    ]
-                });
-            }
-            else if (result === "cancelled") {
-                andConditions.push({ status: "cancelled" });
-            }
-        }
-        if (province && province !== "all") {
-            andConditions.push({
-                $or: [{ provinceName: province }, { gameType: province }]
-            });
-        }
-        if (minBet) {
-            andConditions.push({ totalCost: { $gte: Number(minBet) } });
-        }
-        if (minWin) {
-            andConditions.push({ prizeAmount: { $gte: Number(minWin) } });
-        }
-        const query = andConditions.length > 0 ? { $and: andConditions } : {};
+        const query = await buildOrderAdminConditions(req.query);
         const stats = await Order_1.default.aggregate([
             { $match: query },
             {
