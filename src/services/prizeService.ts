@@ -2162,9 +2162,16 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
            allBoards.forEach((board) => {
              let boardPrize = 0;
              let subTickets: string[][] = [];
-             const mainPool = (board.numbers || []).map(n => String(n).trim().padStart(2, '0'));
+             const rawPool = (board.numbers || [])
+               .flatMap((n: any) => String(n ?? '').trim().split(/[\s,;]+/))
+               .filter(Boolean)
+               .map((n: string) => n.padStart(2, '0'));
+             const mainPool = Array.from(new Set(rawPool));
+             const pType636 = (board.playType || order.playType || '').toLowerCase();
+             const isBao4 = rawPool.length === 4 && mainPool.length === 4 && !pType636.includes('cơ bản');
+             const isBao5 = rawPool.length === 5 && mainPool.length === 5 && !pType636.includes('cơ bản');
              
-             if (mainPool.length === 4) {
+             if (isBao4) {
                // Bao 4: Chọn 4 số + 2 số ngẫu nhiên còn lại (C(32, 2) = 496 tổ hợp)
                const remaining = [];
                for (let i = 1; i <= 36; i++) {
@@ -2175,7 +2182,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                remainingCombos.forEach((combo: string[]) => {
                  subTickets.push([...mainPool, ...combo]);
                });
-             } else if (mainPool.length === 5) {
+             } else if (isBao5) {
                // Bao 5: Chọn 5 số + 1 số ngẫu nhiên còn lại (C(31, 1) = 31 tổ hợp)
                for (let i = 1; i <= 36; i++) {
                  const num = String(i).padStart(2, '0');
@@ -2189,6 +2196,9 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                combinations.forEach((combo: string[]) => {
                  subTickets.push(combo);
                });
+             } else if (rawPool.length >= 6 && mainPool.length < 6) {
+               // Vé có số trùng khiến số lượng duy nhất < 6: chỉ dò 1 vé duy nhất, KHÔNG bung thành Bao 4/5
+               subTickets.push(mainPool);
              }
              
              subTickets.forEach((ticket: string[]) => {
@@ -2213,89 +2223,105 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
              }
            });
         }
-      } else if (game.code === 'than_tai_4') {
+      } else if (game.code === 'than_tai_4' || game.code === 'dientoan_123') {
         const w = draw.winningNumbers;
+        const isPermStr = (s1: string, s2: string) => s1.split('').sort().join('') === s2.split('').sort().join('');
+        const parseDt123WinningGroups = (raw: any[]): [string, string, string] | null => {
+          const clean = (raw || []).map(x => String(x ?? '').trim()).filter(x => x !== '');
+          if (clean.length === 0) return null;
+          if (clean.length === 3 && clean[0].length <= 1 && clean[1].length <= 2 && clean[2].length <= 3) {
+            return [clean[0].slice(-1), clean[1].padStart(2, '0'), clean[2].padStart(3, '0')];
+          }
+          const joined = clean.join('').replace(/\D/g, '');
+          if (joined.length === 6) {
+            return [joined[0], joined.slice(1, 3), joined.slice(3, 6)];
+          }
+          if (clean.length >= 3) {
+            return [clean[0].slice(-1), clean[1].padStart(2, '0').slice(-2), clean[2].padStart(3, '0').slice(-3)];
+          }
+          return null;
+        };
+        const calcDt123BoardPrize = (numbers: any[], rawWin: any[]): number => {
+          const ticketStr = (numbers || []).map(x => String(x ?? '').trim()).join('').replace(/\D/g, '');
+          const winGroups = parseDt123WinningGroups(rawWin);
+          if (ticketStr.length !== 6 || !winGroups) return 0;
+
+          const ticketB1 = ticketStr[0];
+          const ticketB2 = ticketStr.slice(1, 3);
+          const ticketB3 = ticketStr.slice(3, 6);
+          const [wB1, wB2, wB3] = winGroups;
+
+          let prize3 = 0;
+          let prize2 = 0;
+          let prize1 = 0;
+
+          // Bộ 3 số (3 số cuối) — cơ cấu mới theo bảng tỉ lệ:
+          // - Trúng 3 số cuối đúng thứ tự: x400 (4.000.000đ / vé 10k)
+          // - Trúng 3 số cuối không đúng thứ tự: x100 (1.000.000đ / vé 10k)
+          // - Trúng 2 chữ số cuối đúng thứ tự: x10 (100.000đ / vé 10k)
+          // - Trúng 1 chữ số bên phải (hàng đơn vị): x1 (10.000đ / vé 10k)
+          if (ticketB3 === wB3) prize3 = 4000000;
+          else if (isPermStr(ticketB3, wB3)) prize3 = 1000000;
+          else if (ticketB3.slice(1) === wB3.slice(1)) prize3 = 100000;
+          else if (ticketB3.slice(2) === wB3.slice(2)) prize3 = 10000;
+
+          // Bộ 2 số (2 số giữa):
+          // - Trúng 2 chữ số đúng thứ tự: x40 (400.000đ / vé 10k)
+          // - Trúng 1 chữ số bên phải (hàng đơn vị): x1 (10.000đ / vé 10k)
+          if (ticketB2 === wB2) prize2 = 400000;
+          else if (ticketB2.slice(1) === wB2.slice(1)) prize2 = 10000;
+
+          // Bộ 1 số (1 số đầu):
+          // - Trúng chính xác 1 chữ số: x2 (20.000đ / vé 10k)
+          if (ticketB1 === wB1) prize1 = 20000;
+
+          return prize1 + prize2 + prize3;
+        };
+
         if (w && w.length > 0) {
           allBoards.forEach((board) => {
             let boardPrize = 0;
             const multiplier = Math.floor(board.cost / 10000);
-            
-            if (order.playType === 'Điện toán 1-2-3') {
-              const ticketStr = board.numbers.join('');
-              if (ticketStr.length === 6 && w.length >= 3) {
-                const ticketB1 = ticketStr[0];
-                const ticketB2 = ticketStr.slice(1, 3);
-                const ticketB3 = ticketStr.slice(3, 6);
-                const wB1 = String(w[0] ?? '').trim();
-                const wB2 = String(w[1] ?? '').trim().padStart(2, '0');
-                const wB3 = String(w[2] ?? '').trim().padStart(3, '0');
-                
-                const match1 = (ticketB1 === wB1);
-                const match2 = (ticketB2 === wB2);
-                const match3 = (ticketB3 === wB3);
+            const isDt123Order = game.code === 'dientoan_123' || order.playType === 'Điện toán 1-2-3';
 
-                if (match1 && match2 && match3) {
-                  boardPrize = 400000000; // x40.000 lần
-                } else if (match2 && match3) {
-                  boardPrize = 10000000;  // x1.000 lần
-                } else if (match1 && match3) {
-                  boardPrize = 1000000;   // x100 lần
-                } else if (match3) {
-                  boardPrize = 500000;    // x50 lần
-                }
-              }
+            if (isDt123Order) {
+              boardPrize = calcDt123BoardPrize(board.numbers, w);
             } else {
-              const ticketStr = board.numbers.join('');
-              const WXYZ = (w.length === 4 && w[0].length === 1) ? w.join('') : (w[0] || '');
-              if (ticketStr.length === 4 && WXYZ.length === 4) {
-                const A = ticketStr[0], B = ticketStr[1], C = ticketStr[2], D = ticketStr[3];
-                const W = WXYZ[0], X = WXYZ[1], Y = WXYZ[2], Z = WXYZ[3];
-                
-                if (ticketStr === WXYZ) {
-                  boardPrize = 12200000; // Giải Nhất: x1.220 lần
-                } else if (A === W && B === X && C === Y) {
-                  boardPrize = 1100000;  // Giải Nhì (trùng 3 số đầu): x110 lần
-                } else if (B === X && C === Y && D === Z) {
-                  boardPrize = 1100000;  // Giải Ba (trùng 3 số cuối): x110 lần
-                } else if ((A === W && B === X) || (C === Y && D === Z)) {
-                  boardPrize = 100000;   // Giải Khuyến khích (trùng 2 đầu hoặc 2 cuối): x10 lần
-                }
-              }
-            }
-            
-            if (boardPrize > 0) {
-              isWinner = true;
-              prizeAmount += boardPrize * (multiplier > 0 ? multiplier : 1);
-            }
-          });
-        }
-      } else if (game.code === 'dientoan_123') {
-        const w = draw.winningNumbers;
-        if (w && w.length >= 3) {
-          allBoards.forEach((board) => {
-            let boardPrize = 0;
-            const multiplier = Math.floor(board.cost / 10000);
-            const ticketStr = board.numbers.join('');
-            if (ticketStr.length === 6) {
-              const ticketB1 = ticketStr[0];
-              const ticketB2 = ticketStr.slice(1, 3);
-              const ticketB3 = ticketStr.slice(3, 6);
-              const wB1 = String(w[0] ?? '').trim();
-              const wB2 = String(w[1] ?? '').trim().padStart(2, '0');
-              const wB3 = String(w[2] ?? '').trim().padStart(3, '0');
-              
-              const match1 = (ticketB1 === wB1);
-              const match2 = (ticketB2 === wB2);
-              const match3 = (ticketB3 === wB3);
+              const ticketStr = (board.numbers || []).map((x: any) => String(x ?? '').trim()).join('').replace(/\D/g, '');
+              const cleanWin = (w || []).map((x: any) => String(x ?? '').trim()).filter((x: string) => x !== '');
+              const joinedWin = cleanWin.join('').replace(/\D/g, '');
+              const WXYZ = joinedWin.length === 4
+                ? joinedWin
+                : (cleanWin.length === 1 && joinedWin.length > 0 && joinedWin.length < 4 ? joinedWin.padStart(4, '0') : joinedWin);
 
-              if (match1 && match2 && match3) {
-                boardPrize = 400000000; // Giải Nhất: x40.000 lần
-              } else if (match2 && match3) {
-                boardPrize = 10000000;  // Giải Nhì (Bộ 2 + Bộ 3): x1.000 lần
-              } else if (match1 && match3) {
-                boardPrize = 1000000;   // Giải Ba (Bộ 1 + Bộ 3): x100 lần
-              } else if (match3) {
-                boardPrize = 500000;    // Giải Tư (duy nhất Bộ 3): x50 lần
+              if (ticketStr.length === 4 && WXYZ.length === 4) {
+                const A = ticketStr[0], D = ticketStr[3];
+                const W = WXYZ[0], Z = WXYZ[3];
+                const first3Ticket = ticketStr.slice(0, 3);
+                const first3Win = WXYZ.slice(0, 3);
+                const last3Ticket = ticketStr.slice(1, 4);
+                const last3Win = WXYZ.slice(1, 4);
+                const first2Ticket = ticketStr.slice(0, 2);
+                const first2Win = WXYZ.slice(0, 2);
+                const last2Ticket = ticketStr.slice(2, 4);
+                const last2Win = WXYZ.slice(2, 4);
+
+                if (ticketStr === WXYZ) {
+                  boardPrize = 12200000; // Trúng cả 4 chữ số theo đúng thứ tự: x1.220
+                } else if (isPermStr(ticketStr, WXYZ)) {
+                  boardPrize = 2000000;  // Trúng cả 4 chữ số sai thứ tự: x200
+                } else if (last3Ticket === last3Win || first3Ticket === first3Win) {
+                  boardPrize = 1000000;  // Trúng 3 số cuối/đầu đúng thứ tự: x100
+                } else if (
+                  isPermStr(last3Ticket, last3Win) ||
+                  isPermStr(first3Ticket, first3Win) ||
+                  last2Ticket === last2Win ||
+                  first2Ticket === first2Win
+                ) {
+                  boardPrize = 100000;   // Trúng 3 số cuối/đầu sai thứ tự hoặc 2 số cuối/đầu: x10
+                } else if (D === Z || A === W) {
+                  boardPrize = 10000;    // Trúng 1 số cuối bên phải hoặc 1 số đầu bên trái: x1
+                }
               }
             }
             

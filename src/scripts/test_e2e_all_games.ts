@@ -286,9 +286,26 @@ testCase('LODE_3MIEN', 'Lô Trượt Xiên 4 (1.8x), 6 (2.5x), 8 (3.3x), 10 (4.3
 // ==========================================
 console.log('\n--- 6. ĐIỆN TOÁN & LÔ TÔ KHÁC ---');
 
-testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (Bao 7 = 70k, Bao 10 = 2.1tr)', () => {
+testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (1 số không trúng, >=2 số trúng: 50k/500k/900k/1.8tr/500tr)', () => {
   assert.strictEqual(getCombinationsCount(7, 6) * 10000, 70000);
   assert.strictEqual(getCombinationsCount(10, 6) * 10000, 2100000);
+
+  const calc636ComboPrize = (combo: string[], draw6: Set<string>) => {
+    const matchCount = combo.filter(n => draw6.has(n)).length;
+    if (matchCount === 6) return 500000000;
+    if (matchCount === 5) return 1800000;
+    if (matchCount === 4) return 900000;
+    if (matchCount === 3) return 500000;
+    if (matchCount === 2) return 50000;
+    return 0;
+  };
+  const draw6 = new Set(['01', '05', '12', '18', '25', '36']);
+  assert.strictEqual(calc636ComboPrize(['01', '02', '03', '04', '06', '07'], draw6), 0);         // 1 số: không trúng
+  assert.strictEqual(calc636ComboPrize(['01', '05', '03', '04', '06', '07'], draw6), 50000);     // 2 số: 50k
+  assert.strictEqual(calc636ComboPrize(['01', '05', '12', '04', '06', '07'], draw6), 500000);    // 3 số: 500k
+  assert.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '06', '07'], draw6), 900000);    // 4 số: 900k
+  assert.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '25', '07'], draw6), 1800000);   // 5 số: 1.8tr
+  assert.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '25', '36'], draw6), 500000000); // 6 số: 500tr
 });
 
 testCase('LOTO_235', 'Lô tô 2 số (70x), 3 số (400x), 5 số (20.000x)', () => {
@@ -309,72 +326,95 @@ testCase('TRUOT_LOTO', 'Trượt lô tô 4 (2.5x), 8 (8x), 10 (12x)', () => {
   assert.strictEqual(10000 * 12, 120000);
 });
 
-testCase('THAN_TAI_4', 'Thần tài 4 (1220x), ĐT 1-2-3 (40.000x)', () => {
+testCase('THAN_TAI_4', 'Thần tài 4 (1220x), ĐT 1-2-3 (3 bộ: 2x + 40x + 400x)', () => {
   assert.strictEqual(10000 * 1220, 12200000);
-  assert.strictEqual(10000 * 40000, 400000000);
+  assert.strictEqual(10000 * (2 + 40 + 400), 4420000);
 
   // Thần Tài 4 prize calculation logic test
+  const isPermStr = (s1: string, s2: string) => s1.split('').sort().join('') === s2.split('').sort().join('');
   const calculateThanTai = (ticket: string, drawResult: string) => {
     let boardPrize = 0;
     const ticketStr = ticket;
     const WXYZ = drawResult;
     if (ticketStr.length === 4 && WXYZ.length === 4) {
-      const A = ticketStr[0], B = ticketStr[1], C = ticketStr[2], D = ticketStr[3];
-      const W = WXYZ[0], X = WXYZ[1], Y = WXYZ[2], Z = WXYZ[3];
+      const A = ticketStr[0], D = ticketStr[3];
+      const W = WXYZ[0], Z = WXYZ[3];
+      const first3Ticket = ticketStr.slice(0, 3);
+      const first3Win = WXYZ.slice(0, 3);
+      const last3Ticket = ticketStr.slice(1, 4);
+      const last3Win = WXYZ.slice(1, 4);
+      const first2Ticket = ticketStr.slice(0, 2);
+      const first2Win = WXYZ.slice(0, 2);
+      const last2Ticket = ticketStr.slice(2, 4);
+      const last2Win = WXYZ.slice(2, 4);
+
       if (ticketStr === WXYZ) {
         boardPrize = 12200000;
-      } else if (A === W && B === X && C === Y) {
-        boardPrize = 1100000;
-      } else if (B === X && C === Y && D === Z) {
-        boardPrize = 1100000;
-      } else if ((A === W && B === X) || (C === Y && D === Z)) {
+      } else if (isPermStr(ticketStr, WXYZ)) {
+        boardPrize = 2000000;
+      } else if (last3Ticket === last3Win || first3Ticket === first3Win) {
+        boardPrize = 1000000;
+      } else if (
+        isPermStr(last3Ticket, last3Win) ||
+        isPermStr(first3Ticket, first3Win) ||
+        last2Ticket === last2Win ||
+        first2Ticket === first2Win
+      ) {
         boardPrize = 100000;
+      } else if (D === Z || A === W) {
+        boardPrize = 10000;
       }
     }
     return boardPrize;
   };
 
-  assert.strictEqual(calculateThanTai('1989', '1989'), 12200000); // Giải Nhất
-  assert.strictEqual(calculateThanTai('1980', '1989'), 1100000);  // Giải Nhì (3 đầu)
-  assert.strictEqual(calculateThanTai('0989', '1989'), 1100000);  // Giải Ba (3 cuối)
-  assert.strictEqual(calculateThanTai('1900', '1989'), 100000);   // Giải KK (2 đầu)
-  assert.strictEqual(calculateThanTai('0089', '1989'), 100000);   // Giải KK (2 cuối)
-  assert.strictEqual(calculateThanTai('1009', '1989'), 0);        // Trật
+  assert.strictEqual(calculateThanTai('1989', '1989'), 12200000); // 4 số đúng thứ tự (1220x)
+  assert.strictEqual(calculateThanTai('9891', '1989'), 2000000);  // 4 số sai thứ tự (200x)
+  assert.strictEqual(calculateThanTai('1980', '1989'), 1000000);  // 3 số đầu đúng thứ tự (100x)
+  assert.strictEqual(calculateThanTai('0989', '1989'), 1000000);  // 3 số cuối đúng thứ tự (100x)
+  assert.strictEqual(calculateThanTai('8910', '1989'), 100000);   // 3 số đầu sai thứ tự (10x)
+  assert.strictEqual(calculateThanTai('0899', '1989'), 100000);   // 3 số cuối sai thứ tự (10x)
+  assert.strictEqual(calculateThanTai('1900', '1989'), 100000);   // 2 số đầu (10x)
+  assert.strictEqual(calculateThanTai('0089', '1989'), 100000);   // 2 số cuối (10x)
+  assert.strictEqual(calculateThanTai('8584', '0084'), 100000);   // Case thực tế: 0084 vs 8584 -> 2 số cuối (10x)
+  assert.strictEqual(calculateThanTai('1000', '1989'), 10000);    // 1 số đầu (1x)
+  assert.strictEqual(calculateThanTai('0009', '1989'), 10000);    // 1 số cuối (1x)
+  assert.strictEqual(calculateThanTai('2000', '1989'), 0);        // Trật
 
   // Điện toán 1-2-3 prize calculation logic test
   const calculateDt123 = (ticket: string[], w: string[]) => {
-    let boardPrize = 0;
     const ticketStr = ticket.join('');
-    if (ticketStr.length === 6 && w.length >= 3) {
-      const ticketB1 = ticketStr[0];
-      const ticketB2 = ticketStr.slice(1, 3);
-      const ticketB3 = ticketStr.slice(3, 6);
-      const wB1 = String(w[0] ?? '').trim();
-      const wB2 = String(w[1] ?? '').trim().padStart(2, '0');
-      const wB3 = String(w[2] ?? '').trim().padStart(3, '0');
-      const match1 = (ticketB1 === wB1);
-      const match2 = (ticketB2 === wB2);
-      const match3 = (ticketB3 === wB3);
+    if (ticketStr.length !== 6 || w.length < 3) return 0;
+    const ticketB1 = ticketStr[0];
+    const ticketB2 = ticketStr.slice(1, 3);
+    const ticketB3 = ticketStr.slice(3, 6);
+    const wB1 = String(w[0] ?? '').trim();
+    const wB2 = String(w[1] ?? '').trim().padStart(2, '0');
+    const wB3 = String(w[2] ?? '').trim().padStart(3, '0');
 
-      if (match1 && match2 && match3) {
-        boardPrize = 400000000; // x40.000
-      } else if (match2 && match3) {
-        boardPrize = 10000000;  // x1.000
-      } else if (match1 && match3) {
-        boardPrize = 1000000;   // x100
-      } else if (match3) {
-        boardPrize = 500000;    // x50
-      }
-    }
-    return boardPrize;
+    let prize3 = 0, prize2 = 0, prize1 = 0;
+    if (ticketB3 === wB3) prize3 = 4000000;
+    else if (isPermStr(ticketB3, wB3)) prize3 = 1000000;
+    else if (ticketB3.slice(1) === wB3.slice(1)) prize3 = 100000;
+    else if (ticketB3.slice(2) === wB3.slice(2)) prize3 = 10000;
+
+    if (ticketB2 === wB2) prize2 = 400000;
+    else if (ticketB2.slice(1) === wB2.slice(1)) prize2 = 10000;
+
+    if (ticketB1 === wB1) prize1 = 20000;
+
+    return prize1 + prize2 + prize3;
   };
 
   const drawRes = ['5', '28', '789'];
-  assert.strictEqual(calculateDt123(['5', '2', '8', '7', '8', '9'], drawRes), 400000000); // Giải Nhất
-  assert.strictEqual(calculateDt123(['3', '2', '8', '7', '8', '9'], drawRes), 10000000);  // Giải Nhì
-  assert.strictEqual(calculateDt123(['5', '0', '0', '7', '8', '9'], drawRes), 1000000);   // Giải Ba
-  assert.strictEqual(calculateDt123(['3', '0', '0', '7', '8', '9'], drawRes), 500000);    // Giải Tư
-  assert.strictEqual(calculateDt123(['5', '2', '8', '0', '0', '0'], drawRes), 0);         // Trật
+  assert.strictEqual(calculateDt123(['5', '2', '8', '7', '8', '9'], drawRes), 4420000); // Trúng cả 3 bộ: 20k + 400k + 4tr
+  assert.strictEqual(calculateDt123(['3', '2', '8', '7', '8', '9'], drawRes), 4400000); // Bộ 2 + Bộ 3: 400k + 4tr
+  assert.strictEqual(calculateDt123(['5', '0', '0', '7', '8', '9'], drawRes), 4020000); // Bộ 1 + Bộ 3: 20k + 4tr
+  assert.strictEqual(calculateDt123(['3', '0', '0', '9', '8', '7'], drawRes), 1000000); // Bộ 3 đảo: 1tr
+  assert.strictEqual(calculateDt123(['3', '0', '0', '0', '8', '9'], drawRes), 100000);  // Bộ 3 2 số cuối: 100k
+  assert.strictEqual(calculateDt123(['3', '0', '8', '0', '0', '9'], drawRes), 20000);   // Bộ 2 đuôi 10k + Bộ 3 đuôi 10k
+  assert.strictEqual(calculateDt123(['5', '2', '8', '0', '0', '0'], drawRes), 420000);  // Bộ 1 20k + Bộ 2 400k
+  assert.strictEqual(calculateDt123(['1', '0', '0', '0', '0', '0'], drawRes), 0);       // Trật hoàn toàn
 });
 
 testCase('LOTTO_535_570', 'Lotto 5/35 Bao 6 chính + 2 đặc biệt = 12 bộ = 120.000đ', () => {
