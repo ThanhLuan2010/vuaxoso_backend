@@ -1502,10 +1502,13 @@ const buildOrderAdminConditions = async (params: any) => {
       drawCode: drawRegex
     }).select("_id drawCode").lean();
 
-    const matchedDrawIds: string[] = [];
+    const matchedDrawIds: any[] = [];
     const matchedDrawCodes: string[] = [];
     matchingDraws.forEach((d: any) => {
-      if (d._id) matchedDrawIds.push(d._id.toString());
+      if (d._id) {
+        matchedDrawIds.push(d._id.toString());
+        matchedDrawIds.push(d._id);
+      }
       if (d.drawCode) {
         matchedDrawCodes.push(d.drawCode);
         matchedDrawCodes.push(String(d.drawCode).replace(/^#/, ""));

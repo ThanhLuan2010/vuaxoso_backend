@@ -1432,8 +1432,10 @@ const buildOrderAdminConditions = async (params) => {
         const matchedDrawIds = [];
         const matchedDrawCodes = [];
         matchingDraws.forEach((d) => {
-            if (d._id)
+            if (d._id) {
                 matchedDrawIds.push(d._id.toString());
+                matchedDrawIds.push(d._id);
+            }
             if (d.drawCode) {
                 matchedDrawCodes.push(d.drawCode);
                 matchedDrawCodes.push(String(d.drawCode).replace(/^#/, ""));
