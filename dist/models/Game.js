@@ -45,6 +45,8 @@ const gameSchema = new mongoose_1.Schema({
     isActive: { type: Boolean, default: true },
     cronExpression: { type: String },
     drawDurationMinutes: { type: Number, default: 10 },
+    cutoffTime: { type: String },
+    secondCutoffTime: { type: String },
     autoRandomResult: { type: Boolean, default: false },
     riggedResult: { type: String },
     payoutRates: { type: mongoose_1.Schema.Types.Mixed, default: {} }

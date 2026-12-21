@@ -6,11 +6,17 @@ export interface ICartItem {
   gameId: string;
   gameName: string;
   numbers: string[];
+  specialNumbers?: string[];
   cost: number;
   quantity: number;
   playType?: string;
   provinceName?: string;
   drawDate?: string;
+  drawId?: string;
+  drawCode?: string;
+  drawIds?: string[];
+  drawCodes?: string[];
+  drawDates?: string[];
   winAmount?: number;
   region?: string;
   provinceId?: string;
@@ -36,11 +42,17 @@ const cartItemSchema = new Schema(
     gameId: { type: String, required: true },
     gameName: { type: String, required: true },
     numbers: [{ type: String }],
+    specialNumbers: [{ type: String }],
     cost: { type: Number, required: true, default: 0 },
     quantity: { type: Number, required: true, default: 1 },
     playType: { type: String },
     provinceName: { type: String },
     drawDate: { type: String },
+    drawId: { type: String },
+    drawCode: { type: String },
+    drawIds: [{ type: String }],
+    drawCodes: [{ type: String }],
+    drawDates: [{ type: String }],
     winAmount: { type: Number },
     region: { type: String },
     provinceId: { type: String },

@@ -5,11 +5,52 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateOrderAdmin = exports.getOrderSummary = exports.getAllOrders = exports.getOrderById = exports.getMyOrders = exports.createOrder = exports.checkoutOrders = void 0;
 const orderIdGenerator_1 = require("../utils/orderIdGenerator");
+const gameSchedule_1 = require("../utils/gameSchedule");
 const checkoutOrders = async (req, res) => {
     try {
-        const rawOrders = req.body.orders || req.body.items || [];
-        if (!Array.isArray(rawOrders) || rawOrders.length === 0) {
+        const rawOrdersInput = req.body.orders || req.body.items || [];
+        if (!Array.isArray(rawOrdersInput) || rawOrdersInput.length === 0) {
             return res.status(400).json({ message: "Giỏ hàng trống" });
+        }
+        // Tự động tách mọi yêu cầu nhiều kỳ (drawIds.length > 1) thành từng vé riêng biệt cho từng kỳ quay
+        const rawOrders = [];
+        for (const ord of rawOrdersInput) {
+            const ids = Array.isArray(ord?.drawIds) ? ord.drawIds.filter((id) => Boolean(id)) : [];
+            if (ids.length > 1) {
+                const codes = Array.isArray(ord.drawCodes) ? ord.drawCodes : [];
+                const dates = Array.isArray(ord.drawDates) ? ord.drawDates : [];
+                const cleanPlayType = typeof ord.playType === "string"
+                    ? ord.playType.replace(/\s*\(\d+\s*kỳ\)\s*$/i, "").trim()
+                    : ord.playType;
+                ids.forEach((dId, idx) => {
+                    rawOrders.push({
+                        ...ord,
+                        drawIds: undefined,
+                        drawCodes: undefined,
+                        drawDates: undefined,
+                        drawId: dId,
+                        drawCode: codes[idx] ?? ord.drawCode,
+                        drawDate: dates[idx] ?? ord.drawDate,
+                        playType: cleanPlayType || ord.playType,
+                    });
+                });
+            }
+            else if (ids.length === 1) {
+                const codes = Array.isArray(ord.drawCodes) ? ord.drawCodes : [];
+                const dates = Array.isArray(ord.drawDates) ? ord.drawDates : [];
+                rawOrders.push({
+                    ...ord,
+                    drawIds: undefined,
+                    drawCodes: undefined,
+                    drawDates: undefined,
+                    drawId: ids[0] || ord.drawId,
+                    drawCode: codes[0] ?? ord.drawCode,
+                    drawDate: dates[0] ?? ord.drawDate,
+                });
+            }
+            else {
+                rawOrders.push(ord);
+            }
         }
         const now = new Date();
         const vnTimeStr = now.toLocaleString("en-US", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -85,20 +126,35 @@ const checkoutOrders = async (req, res) => {
                     }
                     const province = provinceCache[provinceId];
                     if (province) {
-                        let cutoffMinutes = 9999;
-                        if (province.region === "MB")
-                            cutoffMinutes = 18 * 60 + 10;
-                        else if (province.region === "MT")
-                            cutoffMinutes = 17 * 60 + 10;
-                        else if (province.region === "MN")
-                            cutoffMinutes = 16 * 60 + 10;
-                        if (currentMinutes >= cutoffMinutes) {
-                            return res.status(400).json({ message: `Đài ${province.name || provinceId} đã quá thời gian chốt vé hôm nay.` });
+                        if (!gameCache[province.region]) {
+                            gameCache[province.region] = await Game_1.default.findOne({ code: province.region }).lean();
+                        }
+                        const regionCutoff = (0, gameSchedule_1.getGameCutoff)(gameCache[province.region], province.region);
+                        if (currentMinutes >= regionCutoff.minutes) {
+                            return res.status(400).json({ message: `Đài ${province.name || provinceId} đã quá thời gian chốt vé hôm nay (${regionCutoff.formatted}).` });
                         }
                     }
                 }
             }
             else {
+                const isMbDerivedDienToan = ['loto_235', 'loto_cap', 'bao_loto_2', 'truot_loto'].includes(gameType);
+                if (isMbDerivedDienToan) {
+                    const todayDay = String(vnDate.getDate()).padStart(2, "0");
+                    const todayMonth = String(vnDate.getMonth() + 1).padStart(2, "0");
+                    const todayYear = vnDate.getFullYear();
+                    const todayStr = `${todayDay}/${todayMonth}/${todayYear}`;
+                    const targetDateStr = (drawDate || (typeof drawId === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(drawId) ? drawId : "")).substring(0, 10);
+                    if (targetDateStr === todayStr) {
+                        if (!gameCache['MB']) {
+                            gameCache['MB'] = await Game_1.default.findOne({ code: 'MB' }).lean();
+                        }
+                        const mbCutoff = (0, gameSchedule_1.getGameCutoff)(gameCache['MB'], 'MB');
+                        const currentMinutes = vnDate.getHours() * 60 + vnDate.getMinutes();
+                        if (currentMinutes >= mbCutoff.minutes) {
+                            return res.status(400).json({ message: `Đã quá thời gian chốt vé (${mbCutoff.formatted}) của ngày hôm nay. Vui lòng mua vé cho kỳ quay kế tiếp.` });
+                        }
+                    }
+                }
                 const cacheKey = `${gameType}_${drawId}_${provinceName || ""}_${drawDate || ""}`;
                 if (!drawCache[cacheKey]) {
                     const searchGameCode = ['loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'].includes(gameType)
@@ -538,15 +594,10 @@ const createOrder = async (req, res) => {
                 const currentMinutes = vnDate.getHours() * 60 + vnDate.getMinutes();
                 const province = await Province_1.default.findOne({ provinceId });
                 if (province) {
-                    let cutoffMinutes = 9999;
-                    if (province.region === 'MB')
-                        cutoffMinutes = 18 * 60 + 10; // 18:10 (xổ 18:15)
-                    else if (province.region === 'MT')
-                        cutoffMinutes = 17 * 60 + 10; // 17:10 (xổ 17:15)
-                    else if (province.region === 'MN')
-                        cutoffMinutes = 16 * 60 + 10; // 16:10 (xổ 16:15)
-                    if (currentMinutes >= cutoffMinutes) {
-                        return res.status(400).json({ message: 'Đã quá thời gian chốt vé tự động của ngày hôm nay. Vui lòng mua vé cho kỳ quay sau.' });
+                    const regionGame = await Game_1.default.findOne({ code: province.region }).lean();
+                    const regionCutoff = (0, gameSchedule_1.getGameCutoff)(regionGame, province.region);
+                    if (currentMinutes >= regionCutoff.minutes) {
+                        return res.status(400).json({ message: `Đã quá thời gian chốt vé tự động (${regionCutoff.formatted}) của ngày hôm nay. Vui lòng mua vé cho kỳ quay sau.` });
                     }
                 }
             }
@@ -564,9 +615,11 @@ const createOrder = async (req, res) => {
             if (isMbDerivedDienToan) {
                 const targetDateStr = (drawDate || (typeof drawId === 'string' && /^\d{2}\/\d{2}\/\d{4}/.test(drawId) ? drawId : '')).substring(0, 10);
                 if (targetDateStr === todayStr) {
+                    const mbGame = await Game_1.default.findOne({ code: 'MB' }).lean();
+                    const mbCutoff = (0, gameSchedule_1.getGameCutoff)(mbGame, 'MB');
                     const currentMinutes = vnDate.getHours() * 60 + vnDate.getMinutes();
-                    if (currentMinutes >= 18 * 60 + 10) {
-                        return res.status(400).json({ message: 'Đã quá thời gian chốt vé (18:10) của ngày hôm nay. Vui lòng mua vé cho kỳ quay kế tiếp.' });
+                    if (currentMinutes >= mbCutoff.minutes) {
+                        return res.status(400).json({ message: `Đã quá thời gian chốt vé (${mbCutoff.formatted}) của ngày hôm nay. Vui lòng mua vé cho kỳ quay kế tiếp.` });
                     }
                 }
             }

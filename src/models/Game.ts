@@ -11,6 +11,8 @@ export interface IGame extends Document {
   isActive: boolean;
   cronExpression?: string; // e.g. "*/10 * * * *"
   drawDurationMinutes?: number; // e.g. 10
+  cutoffTime?: string; // Giờ chốt vé (HH:mm, Asia/Ho_Chi_Minh)
+  secondCutoffTime?: string; // Giờ chốt vé kỳ 2 trong ngày (nếu có 2 kỳ/ngày)
   autoRandomResult?: boolean;
   riggedResult?: string;
   payoutRates?: Record<string, number>;
@@ -30,6 +32,8 @@ const gameSchema = new Schema<IGame>(
     isActive: { type: Boolean, default: true },
     cronExpression: { type: String },
     drawDurationMinutes: { type: Number, default: 10 },
+    cutoffTime: { type: String },
+    secondCutoffTime: { type: String },
     autoRandomResult: { type: Boolean, default: false },
     riggedResult: { type: String },
     payoutRates: { type: Schema.Types.Mixed, default: {} }

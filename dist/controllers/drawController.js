@@ -11,6 +11,7 @@ const Province_1 = __importDefault(require("../models/Province"));
 const Game_1 = __importDefault(require("../models/Game"));
 const prizeService_1 = require("../services/prizeService");
 const bingo18Utils_1 = require("../utils/bingo18Utils");
+const gameSchedule_1 = require("../utils/gameSchedule");
 const getKienThietSchedule = async (req, res) => {
     try {
         const daysOfWeek = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -18,9 +19,18 @@ const getKienThietSchedule = async (req, res) => {
         const vnTimeStr = today.toLocaleTimeString('en-US', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit' });
         const [hour, min] = vnTimeStr.split(':').map(Number);
         const currentMinutes = hour * 60 + min;
+        const ktGames = await Game_1.default.find({ code: { $in: ['MN', 'MT', 'MB'] } }).lean();
+        const gameByCode = {};
+        for (const g of ktGames)
+            gameByCode[g.code] = g;
+        const mnCutoff = (0, gameSchedule_1.getGameCutoff)(gameByCode['MN'], 'MN');
+        const mtCutoff = (0, gameSchedule_1.getGameCutoff)(gameByCode['MT'], 'MT');
+        const mbCutoff = (0, gameSchedule_1.getGameCutoff)(gameByCode['MB'], 'MB');
+        const mbDrawSlot = (0, gameSchedule_1.parseDrawScheduleFromCron)(gameByCode['MB']?.cronExpression, [{ hour: 18, minute: 15 }]).slots[0];
+        const mbDrawMinutes = mbDrawSlot.hour * 60 + mbDrawSlot.minute;
         let baseOffset = 0;
-        // 18h15 auto chuyển sang ngày bán vé kế tiếp của 3 miền
-        if (hour > 18 || (hour === 18 && min >= 15)) {
+        // Sau giờ xổ Miền Bắc (mặc định 18h15) auto chuyển sang ngày bán vé kế tiếp của 3 miền
+        if (currentMinutes >= mbDrawMinutes) {
             baseOffset = 1;
             today.setDate(today.getDate() + 1); // shift base day to tomorrow
         }
@@ -49,13 +59,10 @@ const getKienThietSchedule = async (req, res) => {
             Province_1.default.find({ drawDays: dayAfterDay })
         ]);
         const getRegionData = (provs, region) => provs.filter(p => p.region === region).map(mapProvince);
-        // Khi baseOffset === 0 (hàng đầu tiên là hôm nay):
-        // 16h10 auto vé miền nam ngày đó tắt
-        // 17h10 auto vé miền trung tắt
-        // 18h10 auto vé miền bắc tắt
-        const isMNClosedToday = baseOffset === 0 && currentMinutes >= 16 * 60 + 10;
-        const isMTClosedToday = baseOffset === 0 && currentMinutes >= 17 * 60 + 10;
-        const isMBClosedToday = baseOffset === 0 && currentMinutes >= 18 * 60 + 10;
+        // Khi baseOffset === 0 (hàng đầu tiên là hôm nay): đóng bán vé theo cấu hình giờ chốt từng miền
+        const isMNClosedToday = baseOffset === 0 && currentMinutes >= mnCutoff.minutes;
+        const isMTClosedToday = baseOffset === 0 && currentMinutes >= mtCutoff.minutes;
+        const isMBClosedToday = baseOffset === 0 && currentMinutes >= mbCutoff.minutes;
         const schedule = [
             {
                 dateString: formatDate(today) + (baseOffset === 0 ? " (Hôm nay)" : " (Ngày mai)"),
@@ -119,10 +126,17 @@ const ensureKienThietDraws = async () => {
         // Load tất cả đài tỉnh miền Trung & Nam 1 lần duy nhất thay vì query lặp
         const allProvinces = await Province_1.default.find({ region: { $in: ["MT", "MN"] } }).lean();
         for (const game of ktGames) {
-            const cutoffHour = game.code === "MN" ? 16 : (game.code === "MT" ? 17 : 18);
-            const cutoffMin = 10;
-            const drawHour = game.code === "MN" ? 16 : (game.code === "MT" ? 17 : 18);
-            const drawMin = 15;
+            const cutoffCfg = (0, gameSchedule_1.getGameCutoff)(game, game.code);
+            const cutoffHour = cutoffCfg.hour;
+            const cutoffMin = cutoffCfg.minute;
+            const defaultDrawSlot = game.code === "MN"
+                ? [{ hour: 16, minute: 15 }]
+                : game.code === "MT"
+                    ? [{ hour: 17, minute: 15 }]
+                    : [{ hour: 18, minute: 15 }];
+            const parsedDrawSlot = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultDrawSlot).slots[0];
+            const drawHour = parsedDrawSlot.hour;
+            const drawMin = parsedDrawSlot.minute;
             // 1. Thu thập tất cả drawCode đã tồn tại của game này để đảm bảo TÍNH DUY NHẤT TUYỆT ĐỐI
             const allGameDraws = await Draw_1.default.find({ game: game._id }).select("drawCode status closeTime").lean();
             const existingDrawCodes = new Set();
@@ -169,16 +183,17 @@ const ensureKienThietDraws = async () => {
                     $lte: new Date(maxCutoff.getTime() + 24 * 3600 * 1000)
                 }
             }).select("provinceId closeTime").lean();
-            const existingSet = new Set(existingDraws.map(d => `${d.provinceId || "MB"}_${new Date(d.closeTime).getTime()}`));
+            const existingSet = new Set(existingDraws.map(d => `${d.provinceId || "MB"}_${(0, gameSchedule_1.getVNDateKey)(new Date(d.closeTime))}`));
             const newDraws = [];
             for (let dayOffset = 0; dayOffset <= 14; dayOffset++) {
                 const checkDate = new Date(now.getTime() + dayOffset * 24 * 3600 * 1000);
                 const dayOfWeek = getVNDayOfWeek(checkDate);
+                const dateKey = (0, gameSchedule_1.getVNDateKey)(checkDate);
                 const cutoff = getVNCutoffDate(checkDate, cutoffHour, cutoffMin);
                 const drawCutoff = getVNCutoffDate(checkDate, drawHour, drawMin);
                 const status = cutoff > now ? "open" : "closed";
                 if (game.code === "MB") {
-                    const key = `MB_${cutoff.getTime()}`;
+                    const key = `MB_${dateKey}`;
                     if (!existingSet.has(key)) {
                         existingSet.add(key);
                         let uniqueCode = "";
@@ -201,7 +216,7 @@ const ensureKienThietDraws = async () => {
                 else {
                     const dayProvinces = allProvinces.filter((p) => p.region === game.code && p.drawDays.includes(dayOfWeek));
                     for (const prov of dayProvinces) {
-                        const key = `${prov.provinceId}_${cutoff.getTime()}`;
+                        const key = `${prov.provinceId}_${dateKey}`;
                         if (!existingSet.has(key)) {
                             existingSet.add(key);
                             let uniqueCode = "";
@@ -379,15 +394,18 @@ const getActiveDraws = async (req, res) => {
                     while (created < needed) {
                         const prevDay = new Date(checkDay.getTime() - 24 * 3600 * 1000);
                         const is570 = game.code === 'lotto_570';
-                        const cutoffs = is570
-                            ? [
-                                { close: getVNCutoffDate(checkDay, 12, 30), draw: getVNCutoffDate(checkDay, 12, 45), open: getVNCutoffDate(prevDay, 12, 30) },
-                                { close: getVNCutoffDate(checkDay, 20, 30), draw: getVNCutoffDate(checkDay, 20, 45), open: getVNCutoffDate(prevDay, 20, 30) }
-                            ]
-                            : [
-                                { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
-                                { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
-                            ];
+                        const cutoff1 = (0, gameSchedule_1.getGameCutoff)(game, game.code);
+                        const cutoff2 = (0, gameSchedule_1.getGameSecondCutoff)(game, game.code) || cutoff1;
+                        const defaultSlots = is570
+                            ? [{ hour: 12, minute: 45 }, { hour: 20, minute: 45 }]
+                            : [{ hour: 13, minute: 0 }, { hour: 21, minute: 0 }];
+                        const { slots } = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultSlots);
+                        const slot1 = slots[0] || defaultSlots[0];
+                        const slot2 = slots[1] || defaultSlots[1];
+                        const cutoffs = [
+                            { close: getVNCutoffDate(checkDay, cutoff1.hour, cutoff1.minute), draw: getVNCutoffDate(checkDay, slot1.hour, slot1.minute), open: getVNCutoffDate(prevDay, cutoff1.hour, cutoff1.minute) },
+                            { close: getVNCutoffDate(checkDay, cutoff2.hour, cutoff2.minute), draw: getVNCutoffDate(checkDay, slot2.hour, slot2.minute), open: getVNCutoffDate(checkDay, cutoff1.hour, cutoff1.minute) }
+                        ];
                         for (const item of cutoffs) {
                             if (item.close > now) {
                                 const exists = await Draw_1.default.findOne({ game: game._id, closeTime: item.close });
@@ -431,19 +449,24 @@ const getActiveDraws = async (req, res) => {
                     closeTime: { $gt: now }
                 }).sort({ closeTime: 1 });
                 if (openDraws.length < 10) {
-                    let drawDays = [0, 1, 2, 3, 4, 5, 6];
+                    let defaultDrawDays = [0, 1, 2, 3, 4, 5, 6];
                     if (game.code === 'power_655' || game.code === 'max_3d_pro') {
-                        drawDays = [2, 4, 6];
+                        defaultDrawDays = [2, 4, 6];
                     }
                     else if (game.code === 'mega_645') {
-                        drawDays = [3, 5, 0];
+                        defaultDrawDays = [3, 5, 0];
                     }
                     else if (game.code === 'max_3d') {
-                        drawDays = [1, 3, 5];
+                        defaultDrawDays = [1, 3, 5];
                     }
                     else if (game.code === 'dientoan_636' || game.code === 'bao_636') {
-                        drawDays = [3, 6];
+                        defaultDrawDays = [3, 6];
                     }
+                    const is18h15Default = ['dientoan_123', 'loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'].includes(game.code);
+                    const defaultDrawSlot = is18h15Default ? [{ hour: 18, minute: 15 }] : [{ hour: 18, minute: 0 }];
+                    const { slots: parsedSlots, drawDays } = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultDrawSlot, defaultDrawDays);
+                    const drawSlot = parsedSlots[0] || defaultDrawSlot[0];
+                    const gameCutoff = (0, gameSchedule_1.getGameCutoff)(game, game.code);
                     let lastDrawNum = 1000;
                     if (game.code === 'mega_645')
                         lastDrawNum = 1250;
@@ -478,10 +501,8 @@ const getActiveDraws = async (req, res) => {
                     while (created < needed) {
                         const dayOfWeek = getVNDayOfWeek(checkDate);
                         if (drawDays.includes(dayOfWeek)) {
-                            const is18h10CloseGame = ['loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'].includes(game.code);
-                            const is18h15Game = ['dientoan_123', 'loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'].includes(game.code);
-                            const closeCutoff = is18h10CloseGame ? getVNCutoffDate(checkDate, 18, 10) : getVNCutoffDate(checkDate, 17, 20);
-                            const drawCutoff = is18h15Game ? getVNCutoffDate(checkDate, 18, 15) : getVNCutoffDate(checkDate, 18, 0);
+                            const closeCutoff = getVNCutoffDate(checkDate, gameCutoff.hour, gameCutoff.minute);
+                            const drawCutoff = getVNCutoffDate(checkDate, drawSlot.hour, drawSlot.minute);
                             if (closeCutoff > now) {
                                 lastDrawNum += 1;
                                 const drawCode = `#${String(lastDrawNum).padStart(4, "0")}`;
@@ -497,7 +518,7 @@ const getActiveDraws = async (req, res) => {
                                         prevDayOffset++;
                                     }
                                     const prevDate = new Date(checkDate.getTime() - prevDayOffset * 24 * 3600 * 1000);
-                                    openTime = getVNCutoffDate(prevDate, 17, 20);
+                                    openTime = getVNCutoffDate(prevDate, gameCutoff.hour, gameCutoff.minute);
                                 }
                                 else {
                                     openTime = new Date(closeCutoff.getTime() - 24 * 3600 * 1000);

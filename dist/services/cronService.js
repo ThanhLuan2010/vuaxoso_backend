@@ -13,6 +13,7 @@ const Order_1 = __importDefault(require("../models/Order"));
 const Transaction_1 = __importDefault(require("../models/Transaction"));
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
+const gameSchedule_1 = require("../utils/gameSchedule");
 function getVNCutoffDate(date, vnHour = 17, vnMinute = 20) {
     const vnStr = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
     const [year, month, day] = vnStr.split('-').map(Number);
@@ -38,7 +39,6 @@ const ensureUpcomingDraws = async () => {
             code: { $nin: ['keno', 'bao_keno', 'clln_keno', 'bingo18', 'MB', 'MT', 'MN', 'xoso_3mien', 'lode', 'loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2', 'max_3d_pro', 'max_3d_plus'] }
         });
         for (const game of scheduledGames) {
-            const todayCutoff = getVNCutoffDate(now, 17, 20);
             await Draw_1.default.updateMany({ game: game._id, status: 'open', closeTime: { $lte: now } }, { $set: { status: 'closed' } });
             const openDraws = await Draw_1.default.find({
                 game: game._id,
@@ -60,15 +60,18 @@ const ensureUpcomingDraws = async () => {
                     while (created < needed) {
                         const prevDay = new Date(checkDay.getTime() - 24 * 3600 * 1000);
                         const is570 = game.code === 'lotto_570';
-                        const cutoffs = is570
-                            ? [
-                                { close: getVNCutoffDate(checkDay, 12, 30), draw: getVNCutoffDate(checkDay, 12, 45), open: getVNCutoffDate(prevDay, 12, 30) },
-                                { close: getVNCutoffDate(checkDay, 20, 30), draw: getVNCutoffDate(checkDay, 20, 45), open: getVNCutoffDate(prevDay, 20, 30) }
-                            ]
-                            : [
-                                { close: getVNCutoffDate(checkDay, 12, 0), draw: getVNCutoffDate(checkDay, 13, 0), open: getVNCutoffDate(prevDay, 12, 0) },
-                                { close: getVNCutoffDate(checkDay, 20, 0), draw: getVNCutoffDate(checkDay, 21, 0), open: getVNCutoffDate(prevDay, 20, 0) }
-                            ];
+                        const cutoff1 = (0, gameSchedule_1.getGameCutoff)(game, game.code);
+                        const cutoff2 = (0, gameSchedule_1.getGameSecondCutoff)(game, game.code) || cutoff1;
+                        const defaultSlots = is570
+                            ? [{ hour: 12, minute: 45 }, { hour: 20, minute: 45 }]
+                            : [{ hour: 13, minute: 0 }, { hour: 21, minute: 0 }];
+                        const { slots } = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultSlots);
+                        const slot1 = slots[0] || defaultSlots[0];
+                        const slot2 = slots[1] || defaultSlots[1];
+                        const cutoffs = [
+                            { close: getVNCutoffDate(checkDay, cutoff1.hour, cutoff1.minute), draw: getVNCutoffDate(checkDay, slot1.hour, slot1.minute), open: getVNCutoffDate(prevDay, cutoff1.hour, cutoff1.minute) },
+                            { close: getVNCutoffDate(checkDay, cutoff2.hour, cutoff2.minute), draw: getVNCutoffDate(checkDay, slot2.hour, slot2.minute), open: getVNCutoffDate(checkDay, cutoff1.hour, cutoff1.minute) }
+                        ];
                         for (const item of cutoffs) {
                             if (item.close > now) {
                                 const exists = await Draw_1.default.findOne({ game: game._id, closeTime: item.close });
@@ -97,19 +100,24 @@ const ensureUpcomingDraws = async () => {
                     }
                     continue;
                 }
-                let drawDays = [0, 1, 2, 3, 4, 5, 6];
+                let defaultDrawDays = [0, 1, 2, 3, 4, 5, 6];
                 if (game.code === 'power_655' || game.code === 'max_3d_pro') {
-                    drawDays = [2, 4, 6];
+                    defaultDrawDays = [2, 4, 6];
                 }
                 else if (game.code === 'mega_645') {
-                    drawDays = [3, 5, 0];
+                    defaultDrawDays = [3, 5, 0];
                 }
                 else if (game.code === 'max_3d') {
-                    drawDays = [1, 3, 5];
+                    defaultDrawDays = [1, 3, 5];
                 }
                 else if (game.code === 'dientoan_636' || game.code === 'bao_636') {
-                    drawDays = [3, 6];
+                    defaultDrawDays = [3, 6];
                 }
+                const is18h15Default = ['dientoan_123', 'loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'].includes(game.code);
+                const defaultDrawSlot = is18h15Default ? [{ hour: 18, minute: 15 }] : [{ hour: 18, minute: 0 }];
+                const { slots: parsedSlots, drawDays } = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultDrawSlot, defaultDrawDays);
+                const drawSlot = parsedSlots[0] || defaultDrawSlot[0];
+                const gameCutoff = (0, gameSchedule_1.getGameCutoff)(game, game.code);
                 let lastDrawNum = 1000;
                 if (game.code === 'mega_645')
                     lastDrawNum = 1250;
@@ -144,9 +152,8 @@ const ensureUpcomingDraws = async () => {
                 while (created < needed) {
                     const dayOfWeek = getVNDayOfWeek(checkDate);
                     if (drawDays.includes(dayOfWeek)) {
-                        const is18h15Game = ['dientoan_123'].includes(game.code);
-                        const closeCutoff = getVNCutoffDate(checkDate, 17, 20);
-                        const drawCutoff = is18h15Game ? getVNCutoffDate(checkDate, 18, 15) : getVNCutoffDate(checkDate, 18, 0);
+                        const closeCutoff = getVNCutoffDate(checkDate, gameCutoff.hour, gameCutoff.minute);
+                        const drawCutoff = getVNCutoffDate(checkDate, drawSlot.hour, drawSlot.minute);
                         if (closeCutoff > now) {
                             lastDrawNum += 1;
                             const drawCode = `#${String(lastDrawNum).padStart(4, "0")}`;
@@ -162,7 +169,7 @@ const ensureUpcomingDraws = async () => {
                                     prevDayOffset++;
                                 }
                                 const prevDate = new Date(checkDate.getTime() - prevDayOffset * 24 * 3600 * 1000);
-                                openTime = getVNCutoffDate(prevDate, 17, 20);
+                                openTime = getVNCutoffDate(prevDate, gameCutoff.hour, gameCutoff.minute);
                             }
                             else {
                                 openTime = new Date(closeCutoff.getTime() - 24 * 3600 * 1000);
@@ -527,6 +534,7 @@ const ensureGameConfigs = async () => {
     try {
         for (const cfg of exports.GAME_CONFIGS) {
             const isAuto = ['keno', 'bao_keno', 'clln_keno', 'bingo18'].includes(cfg.code);
+            const defaultCutoff = (0, gameSchedule_1.getDefaultCutoffStrings)(cfg.code);
             const existing = await Game_1.default.findOne({ code: cfg.code });
             if (!existing) {
                 await Game_1.default.create({
@@ -539,6 +547,8 @@ const ensureGameConfigs = async () => {
                     subtext: cfg.subtext,
                     cronExpression: cfg.cronExpression,
                     drawDurationMinutes: cfg.drawDurationMinutes,
+                    cutoffTime: defaultCutoff?.cutoffTime,
+                    secondCutoffTime: defaultCutoff?.secondCutoffTime,
                     autoRandomResult: isAuto,
                     isActive: true,
                     payoutRates: cfg.payoutRates || {}
@@ -547,12 +557,20 @@ const ensureGameConfigs = async () => {
             }
             else {
                 let changed = false;
-                if (existing.cronExpression !== cfg.cronExpression) {
+                if (existing.cronExpression === undefined && cfg.cronExpression) {
                     existing.cronExpression = cfg.cronExpression;
                     changed = true;
                 }
-                if (existing.drawDurationMinutes !== cfg.drawDurationMinutes) {
+                if ((existing.drawDurationMinutes === undefined || existing.drawDurationMinutes === null) && cfg.drawDurationMinutes !== undefined) {
                     existing.drawDurationMinutes = cfg.drawDurationMinutes;
+                    changed = true;
+                }
+                if (!existing.cutoffTime && defaultCutoff?.cutoffTime) {
+                    existing.cutoffTime = defaultCutoff.cutoffTime;
+                    changed = true;
+                }
+                if (!existing.secondCutoffTime && defaultCutoff?.secondCutoffTime) {
+                    existing.secondCutoffTime = defaultCutoff.secondCutoffTime;
                     changed = true;
                 }
                 if (existing.autoRandomResult !== isAuto) {
