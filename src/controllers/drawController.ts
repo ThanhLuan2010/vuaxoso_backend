@@ -7,6 +7,7 @@ import Game from '../models/Game';
 import { processDrawResults } from '../services/prizeService';
 import { parseBingo18WinningNumbers } from '../utils/bingo18Utils';
 import { getGameCutoff, getGameSecondCutoff, parseDrawScheduleFromCron, getVNDateKey } from '../utils/gameSchedule';
+import { loadAllExistingDrawCodes, getGameLastDrawNum, allocateNextUniqueDrawCode } from '../utils/drawCodeHelper';
 
 export const getKienThietSchedule = async (req: any, res: Response) => {
   try {
@@ -158,37 +159,19 @@ export const ensureKienThietDraws = async () => {
       const drawHour = parsedDrawSlot.hour;
       const drawMin = parsedDrawSlot.minute;
 
-      // 1. Thu thập tất cả drawCode đã tồn tại của game này để đảm bảo TÍNH DUY NHẤT TUYỆT ĐỐI
-      const allGameDraws = await Draw.find({ game: game._id }).select("drawCode status closeTime").lean();
-      const existingDrawCodes = new Set<string>();
-      let maxDrawNum = game.code === "MN" ? 1100 : (game.code === "MT" ? 1200 : 1350);
-
-      for (const d of allGameDraws) {
-        if (d.drawCode) {
-          existingDrawCodes.add(d.drawCode);
-          const match = d.drawCode.match(/(\d+)/);
-          if (match) {
-            const val = parseInt(match[1], 10);
-            if (!isNaN(val) && val < 9000) {
-              maxDrawNum = Math.max(maxDrawNum, val);
-            }
-          }
-        }
-      }
+      // 1. Thu thập tất cả drawCode đã tồn tại trên TOÀN HỆ THỐNG để đảm bảo TÍNH DUY NHẤT TUYỆT ĐỐI
+      const existingDrawCodes = await loadAllExistingDrawCodes();
+      let maxDrawNum = await getGameLastDrawNum(game._id, game.code);
 
       // 2. Tự động chuẩn hóa / khử trùng lặp cho các kỳ open hiện tại nếu có kỳ bị trùng mã
       const openDraws = await Draw.find({ game: game._id, status: "open" }).sort({ closeTime: 1, createdAt: 1 });
       const seenOpenCodes = new Set<string>();
       for (const od of openDraws) {
         if (seenOpenCodes.has(od.drawCode)) {
-          let newUniqueCode = "";
-          do {
-            maxDrawNum += 1;
-            newUniqueCode = "#" + String(maxDrawNum).padStart(4, "0");
-          } while (existingDrawCodes.has(newUniqueCode));
-          existingDrawCodes.add(newUniqueCode);
-          seenOpenCodes.add(newUniqueCode);
-          await Draw.updateOne({ _id: od._id }, { $set: { drawCode: newUniqueCode } });
+          const alloc = allocateNextUniqueDrawCode(maxDrawNum, existingDrawCodes);
+          maxDrawNum = alloc.nextNum;
+          seenOpenCodes.add(alloc.drawCode);
+          await Draw.updateOne({ _id: od._id }, { $set: { drawCode: alloc.drawCode } });
         } else {
           seenOpenCodes.add(od.drawCode);
         }
@@ -226,12 +209,9 @@ export const ensureKienThietDraws = async () => {
           const key = `MB_${dateKey}`;
           if (!existingSet.has(key)) {
             existingSet.add(key);
-            let uniqueCode = "";
-            do {
-              maxDrawNum += 1;
-              uniqueCode = "#" + String(maxDrawNum).padStart(4, "0");
-            } while (existingDrawCodes.has(uniqueCode));
-            existingDrawCodes.add(uniqueCode);
+            const alloc = allocateNextUniqueDrawCode(maxDrawNum, existingDrawCodes);
+            maxDrawNum = alloc.nextNum;
+            const uniqueCode = alloc.drawCode;
 
             newDraws.push({
               game: game._id,
@@ -249,12 +229,9 @@ export const ensureKienThietDraws = async () => {
             const key = `${prov.provinceId}_${dateKey}`;
             if (!existingSet.has(key)) {
               existingSet.add(key);
-              let uniqueCode = "";
-              do {
-                maxDrawNum += 1;
-                uniqueCode = "#" + String(maxDrawNum).padStart(4, "0");
-              } while (existingDrawCodes.has(uniqueCode));
-              existingDrawCodes.add(uniqueCode);
+              const alloc = allocateNextUniqueDrawCode(maxDrawNum, existingDrawCodes);
+              maxDrawNum = alloc.nextNum;
+              const uniqueCode = alloc.drawCode;
 
               newDraws.push({
                 game: game._id,
@@ -368,28 +345,25 @@ export const getActiveDraws = async (req: any, res: Response) => {
 
         if (openDraws.length < 10) {
           let lastCloseTime = now;
-          let lastDrawNum = 1;
-
           if (openDraws.length > 0) {
-            const last = openDraws[openDraws.length - 1];
-            lastCloseTime = new Date(last.closeTime);
-            const match = last.drawCode.match(/#?(\d+)/);
-            if (match) lastDrawNum = parseInt(match[1]);
+            lastCloseTime = new Date(openDraws[openDraws.length - 1].closeTime);
           } else {
             const lastCompleted = await Draw.findOne({ game: game._id }).sort({ closeTime: -1 });
             if (lastCompleted) {
               lastCloseTime = new Date(Math.max(now.getTime(), new Date(lastCompleted.closeTime).getTime()));
-              const match = lastCompleted.drawCode.match(/#?(\d+)/);
-              if (match) lastDrawNum = parseInt(match[1]);
             }
           }
+
+          const globalCodes = await loadAllExistingDrawCodes();
+          let lastDrawNum = await getGameLastDrawNum(game._id, game.code);
 
           const needed = 10 - openDraws.length;
           for (let i = 0; i < needed; i++) {
             const openTime = new Date(lastCloseTime.getTime());
             const closeTime = new Date(openTime.getTime() + durationMinutes * 60 * 1000);
-            lastDrawNum += 1;
-            const drawCode = `#${String(lastDrawNum).padStart(5, '0')}`;
+            const alloc = allocateNextUniqueDrawCode(lastDrawNum, globalCodes);
+            lastDrawNum = alloc.nextNum;
+            const drawCode = alloc.drawCode;
 
             const exists = await Draw.findOne({
               game: game._id,
@@ -420,12 +394,8 @@ export const getActiveDraws = async (req: any, res: Response) => {
         }).sort({ closeTime: 1 });
 
         if (openDraws.length < 10) {
-          let lastDrawNum = 1300;
-          const allDraws = await Draw.find({ game: game._id }).sort({ closeTime: -1 });
-          if (allDraws.length > 0) {
-            const match = allDraws[0].drawCode.match(/#?(\d+)/);
-            if (match) lastDrawNum = parseInt(match[1]);
-          }
+          const globalCodes = await loadAllExistingDrawCodes();
+          let lastDrawNum = await getGameLastDrawNum(game._id, game.code);
 
           let checkDay = new Date(now);
           const needed = 10 - openDraws.length;
@@ -449,8 +419,9 @@ export const getActiveDraws = async (req: any, res: Response) => {
               if (item.close > now) {
                 const exists = await Draw.findOne({ game: game._id, closeTime: item.close });
                 if (!exists && created < needed) {
-                  lastDrawNum += 1;
-                  const drawCode = `#${String(lastDrawNum).padStart(4, '0')}`;
+                  const alloc = allocateNextUniqueDrawCode(lastDrawNum, globalCodes);
+                  lastDrawNum = alloc.nextNum;
+                  const drawCode = alloc.drawCode;
                   try {
                     await Draw.create({
                       game: game._id,
@@ -505,23 +476,8 @@ export const getActiveDraws = async (req: any, res: Response) => {
           const drawSlot = parsedSlots[0] || defaultDrawSlot[0];
           const gameCutoff = getGameCutoff(game, game.code);
 
-          let lastDrawNum = 1000;
-          if (game.code === 'mega_645') lastDrawNum = 1250;
-          else if (game.code === 'power_655') lastDrawNum = 1323;
-          else if (game.code === 'max_4d') lastDrawNum = 750;
-          else if (game.code === 'max_3d') lastDrawNum = 850;
-          else if (game.code === 'max_3d_pro') lastDrawNum = 1539;
-
-          if (openDraws.length > 0) {
-            const match = openDraws[openDraws.length - 1].drawCode.match(/#?(\d+)/);
-            if (match) lastDrawNum = parseInt(match[1]);
-          } else {
-            const lastCompleted = await Draw.findOne({ game: game._id }).sort({ closeTime: -1 });
-            if (lastCompleted) {
-              const match = lastCompleted.drawCode.match(/#?(\d+)/);
-              if (match) lastDrawNum = parseInt(match[1]);
-            }
-          }
+          const globalCodes = await loadAllExistingDrawCodes();
+          let lastDrawNum = await getGameLastDrawNum(game._id, game.code);
 
           let checkDate = new Date(now);
           if (openDraws.length > 0) {
@@ -538,8 +494,9 @@ export const getActiveDraws = async (req: any, res: Response) => {
               const drawCutoff = getVNCutoffDate(checkDate, drawSlot.hour, drawSlot.minute);
 
               if (closeCutoff > now) {
-                lastDrawNum += 1;
-                const drawCode = `#${String(lastDrawNum).padStart(4, "0")}`;
+                const alloc = allocateNextUniqueDrawCode(lastDrawNum, globalCodes);
+                lastDrawNum = alloc.nextNum;
+                const drawCode = alloc.drawCode;
 
                 let openTime: Date;
                 const isPeriodicWeeklyGame = ['power_655', 'mega_645', 'max_3d', 'max_3d_pro', 'dientoan_636', 'bao_636'].includes(game.code);
@@ -692,9 +649,8 @@ export const createDraw = async (req: any, res: Response) => {
       ? String(drawCode).trim()
       : `#${String(drawCode).trim()}`;
 
-    // Kiểm tra kỳ quay trùng lặp cho cùng một game
+    // Kiểm tra kỳ quay trùng lặp trên TOÀN HỆ THỐNG (không game nào được phép trùng mã kỳ)
     const existing = await Draw.findOne({
-      game: gameId,
       drawCode: cleanDrawCode
     });
 
@@ -1067,7 +1023,6 @@ export const updateDraw = async (req: any, res: Response) => {
         : `#${String(drawCode).trim()}`;
       const existing = await Draw.findOne({
         _id: { $ne: id },
-        game: draw.game,
         drawCode: cleanDrawCode
       });
       if (existing) {

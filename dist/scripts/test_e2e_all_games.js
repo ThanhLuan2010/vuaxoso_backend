@@ -304,9 +304,9 @@ testCase('LODE_3MIEN', 'Lô Trượt Xiên 4 (1.8x), 6 (2.5x), 8 (3.3x), 10 (4.3
 // 6. ĐIỆN TOÁN & LÔ TÔ KHÁC
 // ==========================================
 console.log('\n--- 6. ĐIỆN TOÁN & LÔ TÔ KHÁC ---');
-testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (1 số không trúng, >=2 số trúng: 50k/500k/900k/1.8tr/500tr)', () => {
-    assert_1.default.strictEqual(getCombinationsCount(7, 6) * 10000, 70000);
-    assert_1.default.strictEqual(getCombinationsCount(10, 6) * 10000, 2100000);
+testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (Bao 7 = 35k, Bao 10 = 1.05tr; trúng 3 số = 500k)', () => {
+    assert_1.default.strictEqual(getCombinationsCount(7, 6) * 5000, 35000);
+    assert_1.default.strictEqual(getCombinationsCount(10, 6) * 5000, 1050000);
     const calc636ComboPrize = (combo, draw6) => {
         const matchCount = combo.filter(n => draw6.has(n)).length;
         if (matchCount === 6)
@@ -321,6 +321,14 @@ testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (1 số không trúng, >=2 s
             return 50000;
         return 0;
     };
+    const calc636Bao7Prize = (nums7, draw6) => {
+        let best = 0;
+        for (let skip = 0; skip < nums7.length; skip++) {
+            const combo = nums7.filter((_, i) => i !== skip);
+            best = Math.max(best, calc636ComboPrize(combo, draw6));
+        }
+        return best;
+    };
     const draw6 = new Set(['01', '05', '12', '18', '25', '36']);
     assert_1.default.strictEqual(calc636ComboPrize(['01', '02', '03', '04', '06', '07'], draw6), 0); // 1 số: không trúng
     assert_1.default.strictEqual(calc636ComboPrize(['01', '05', '03', '04', '06', '07'], draw6), 50000); // 2 số: 50k
@@ -328,6 +336,46 @@ testCase('DIENTOAN', 'Điện toán 6x36 & Bao 6x36 (1 số không trúng, >=2 s
     assert_1.default.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '06', '07'], draw6), 900000); // 4 số: 900k
     assert_1.default.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '25', '07'], draw6), 1800000); // 5 số: 1.8tr
     assert_1.default.strictEqual(calc636ComboPrize(['01', '05', '12', '18', '25', '36'], draw6), 500000000); // 6 số: 500tr
+    assert_1.default.strictEqual(calc636Bao7Prize(['01', '12', '16', '24', '28', '31', '33'], new Set(['01', '12', '16', '05', '10', '25'])), 500000); // Bao 7 trúng 3 số = 500k
+});
+testCase('DIENTOAN_636_BASIC', 'Điện toán 6x36 Cơ bản: 0-1 số (0đ), 2 số (50k), 3 số (500k), 4 số (900k), 5 số (1.8tr), 6 số (500tr) & nhân tiền cược', () => {
+    const calc636BasicBoardPrize = (boardNumbers, drawNumbers, boardCost = 10000) => {
+        const drawMainSet = new Set(drawNumbers.slice(0, 6).map(n => String(n).trim().padStart(2, '0')));
+        const uniquePool = Array.from(new Set(boardNumbers.map(n => String(n).trim().padStart(2, '0'))));
+        if (uniquePool.length !== 6)
+            return 0;
+        let matchCount = 0;
+        uniquePool.forEach(num => {
+            if (drawMainSet.has(num))
+                matchCount++;
+        });
+        let basePrize = 0;
+        if (matchCount === 6)
+            basePrize = 500000000;
+        else if (matchCount === 5)
+            basePrize = 1800000;
+        else if (matchCount === 4)
+            basePrize = 900000;
+        else if (matchCount === 3)
+            basePrize = 500000;
+        else if (matchCount === 2)
+            basePrize = 50000;
+        if (basePrize === 0)
+            return 0;
+        const multiplier = Math.max(1, Math.round((boardCost || 10000) / 10000));
+        return basePrize * multiplier;
+    };
+    const drawResult = ['05', '10', '15', '20', '25', '30'];
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '04', '06', '07'], drawResult, 10000), 0); // 0 số trúng: 0đ
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '04', '05', '06'], drawResult, 10000), 0); // 1 số trúng: 0đ
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '04', '05', '10'], drawResult, 10000), 50000); // 2 số trúng: 50k
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '05', '10', '15'], drawResult, 10000), 500000); // 3 số trúng: 500k
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '05', '10', '15', '20'], drawResult, 10000), 900000); // 4 số trúng: 900k
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '05', '10', '15', '20', '25'], drawResult, 10000), 1800000); // 5 số trúng: 1.8tr
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['05', '10', '15', '20', '25', '30'], drawResult, 10000), 500000000); // 6 số trúng: 500tr
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '04', '05', '10'], drawResult, 20000), 100000); // Cược 20k, 2 số: 100k
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['01', '02', '03', '05', '10', '15'], drawResult, 50000), 2500000); // Cược 50k, 3 số: 2.5tr
+    assert_1.default.strictEqual(calc636BasicBoardPrize(['5', '10', '15', '1', '2', '3'], drawResult, 10000), 500000); // Chuẩn hóa số 1 chữ số ('5' -> '05')
 });
 testCase('LOTO_235', 'Lô tô 2 số (70x), 3 số (400x), 5 số (20.000x)', () => {
     assert_1.default.strictEqual(10000 * 70, 700000);

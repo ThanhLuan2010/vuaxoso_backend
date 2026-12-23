@@ -14,6 +14,7 @@ const Transaction_1 = __importDefault(require("../models/Transaction"));
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const gameSchedule_1 = require("../utils/gameSchedule");
+const drawCodeHelper_1 = require("../utils/drawCodeHelper");
 function getVNCutoffDate(date, vnHour = 17, vnMinute = 20) {
     const vnStr = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
     const [year, month, day] = vnStr.split('-').map(Number);
@@ -47,13 +48,8 @@ const ensureUpcomingDraws = async () => {
             }).sort({ closeTime: 1 });
             if (openDraws.length < 10) {
                 if (game.code === 'lotto_535' || game.code === 'lotto_570') {
-                    let lastDrawNum = 1300;
-                    const allDraws = await Draw_1.default.find({ game: game._id }).sort({ closeTime: -1 });
-                    if (allDraws.length > 0) {
-                        const match = allDraws[0].drawCode.match(/#?(\d+)/);
-                        if (match)
-                            lastDrawNum = parseInt(match[1]);
-                    }
+                    const globalCodes = await (0, drawCodeHelper_1.loadAllExistingDrawCodes)();
+                    let lastDrawNum = await (0, drawCodeHelper_1.getGameLastDrawNum)(game._id, game.code);
                     let checkDay = new Date(now);
                     const needed = 10 - openDraws.length;
                     let created = 0;
@@ -76,8 +72,9 @@ const ensureUpcomingDraws = async () => {
                             if (item.close > now) {
                                 const exists = await Draw_1.default.findOne({ game: game._id, closeTime: item.close });
                                 if (!exists && created < needed) {
-                                    lastDrawNum += 1;
-                                    const drawCode = `#${String(lastDrawNum).padStart(4, '0')}`;
+                                    const alloc = (0, drawCodeHelper_1.allocateNextUniqueDrawCode)(lastDrawNum, globalCodes);
+                                    lastDrawNum = alloc.nextNum;
+                                    const drawCode = alloc.drawCode;
                                     try {
                                         await Draw_1.default.create({
                                             game: game._id,
@@ -118,30 +115,8 @@ const ensureUpcomingDraws = async () => {
                 const { slots: parsedSlots, drawDays } = (0, gameSchedule_1.parseDrawScheduleFromCron)(game.cronExpression, defaultDrawSlot, defaultDrawDays);
                 const drawSlot = parsedSlots[0] || defaultDrawSlot[0];
                 const gameCutoff = (0, gameSchedule_1.getGameCutoff)(game, game.code);
-                let lastDrawNum = 1000;
-                if (game.code === 'mega_645')
-                    lastDrawNum = 1250;
-                else if (game.code === 'power_655')
-                    lastDrawNum = 1323;
-                else if (game.code === 'max_4d')
-                    lastDrawNum = 750;
-                else if (game.code === 'max_3d')
-                    lastDrawNum = 850;
-                else if (game.code === 'max_3d_pro')
-                    lastDrawNum = 1539;
-                if (openDraws.length > 0) {
-                    const match = openDraws[openDraws.length - 1].drawCode.match(/#?(\d+)/);
-                    if (match)
-                        lastDrawNum = parseInt(match[1]);
-                }
-                else {
-                    const lastCompleted = await Draw_1.default.findOne({ game: game._id }).sort({ closeTime: -1 });
-                    if (lastCompleted) {
-                        const match = lastCompleted.drawCode.match(/#?(\d+)/);
-                        if (match)
-                            lastDrawNum = parseInt(match[1]);
-                    }
-                }
+                const globalCodes = await (0, drawCodeHelper_1.loadAllExistingDrawCodes)();
+                let lastDrawNum = await (0, drawCodeHelper_1.getGameLastDrawNum)(game._id, game.code);
                 let checkDate = new Date(now);
                 if (openDraws.length > 0) {
                     const lastOpenCloseTime = new Date(openDraws[openDraws.length - 1].closeTime);
@@ -155,8 +130,9 @@ const ensureUpcomingDraws = async () => {
                         const closeCutoff = getVNCutoffDate(checkDate, gameCutoff.hour, gameCutoff.minute);
                         const drawCutoff = getVNCutoffDate(checkDate, drawSlot.hour, drawSlot.minute);
                         if (closeCutoff > now) {
-                            lastDrawNum += 1;
-                            const drawCode = `#${String(lastDrawNum).padStart(4, "0")}`;
+                            const alloc = (0, drawCodeHelper_1.allocateNextUniqueDrawCode)(lastDrawNum, globalCodes);
+                            lastDrawNum = alloc.nextNum;
+                            const drawCode = alloc.drawCode;
                             let openTime;
                             const isPeriodicWeeklyGame = ['power_655', 'mega_645', 'max_3d', 'max_3d_pro', 'dientoan_636', 'bao_636'].includes(game.code);
                             if (isPeriodicWeeklyGame && drawDays.length < 7) {
@@ -219,30 +195,25 @@ const ensureUpcomingDraws = async () => {
             }).sort({ closeTime: 1 });
             if (openDraws.length < 10) {
                 let lastCloseTime = now;
-                let lastDrawNum = kg.code === 'bingo18' ? 1 : 1244;
                 if (openDraws.length > 0) {
-                    const last = openDraws[openDraws.length - 1];
-                    lastCloseTime = new Date(last.closeTime);
-                    const match = last.drawCode.match(/#?(\d+)/);
-                    if (match)
-                        lastDrawNum = parseInt(match[1]);
+                    lastCloseTime = new Date(openDraws[openDraws.length - 1].closeTime);
                 }
                 else {
                     const lastCompleted = await Draw_1.default.findOne({ game: kg._id }).sort({ closeTime: -1 });
                     if (lastCompleted) {
                         lastCloseTime = new Date(Math.max(now.getTime(), new Date(lastCompleted.closeTime).getTime()));
-                        const match = lastCompleted.drawCode.match(/#?(\d+)/);
-                        if (match)
-                            lastDrawNum = parseInt(match[1]);
                     }
                 }
+                const globalCodes = await (0, drawCodeHelper_1.loadAllExistingDrawCodes)();
+                let lastDrawNum = await (0, drawCodeHelper_1.getGameLastDrawNum)(kg._id, kg.code);
                 const durationMinutes = kg.code === 'bingo18' ? 8 : (kg.drawDurationMinutes || 8);
                 const needed = 10 - openDraws.length;
                 for (let i = 0; i < needed; i++) {
                     const openTime = new Date(lastCloseTime.getTime());
                     const closeTime = new Date(openTime.getTime() + durationMinutes * 60 * 1000);
-                    lastDrawNum += 1;
-                    const drawCode = kg.code === 'bingo18' ? `#${String(lastDrawNum).padStart(5, '0')}` : `#${lastDrawNum}`;
+                    const alloc = (0, drawCodeHelper_1.allocateNextUniqueDrawCode)(lastDrawNum, globalCodes);
+                    lastDrawNum = alloc.nextNum;
+                    const drawCode = alloc.drawCode;
                     const exists = await Draw_1.default.findOne({
                         game: kg._id,
                         $or: [{ drawCode }, { closeTime }]

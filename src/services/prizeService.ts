@@ -2201,17 +2201,23 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                subTickets.push(mainPool);
              }
              
+             // Theo bảng tỉ lệ Điện Toán 6x36: cả Cơ bản và Hệ Bao đều chỉ nhận 1 mức giải thưởng cao nhất đạt được (không cộng dồn các tổ hợp con)
              subTickets.forEach((ticket: string[]) => {
                let matchCount = 0;
                ticket.forEach((num: string) => {
                  if (drawMainSet.has(num)) matchCount++;
                });
 
-               if (matchCount === 6) boardPrize += dbPrize;
-               else if (matchCount === 5) boardPrize += nhatPrize;
-               else if (matchCount === 4) boardPrize += nhiPrize;
-               else if (matchCount === 3) boardPrize += baPrize;
-               else if (matchCount === 2) boardPrize += tuPrize;
+               let ticketPrize = 0;
+               if (matchCount === 6) ticketPrize = dbPrize;
+               else if (matchCount === 5) ticketPrize = nhatPrize;
+               else if (matchCount === 4) ticketPrize = nhiPrize;
+               else if (matchCount === 3) ticketPrize = baPrize;
+               else if (matchCount === 2) ticketPrize = tuPrize;
+
+               if (ticketPrize > boardPrize) {
+                 boardPrize = ticketPrize;
+               }
              });
 
              if (boardPrize > 0) {

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
+import { loadAllExistingDrawCodes, getGameLastDrawNum, allocateNextUniqueDrawCode } from '../utils/drawCodeHelper';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -124,12 +125,8 @@ const syncThanTaiAndDt123 = async () => {
       });
 
       if (openCount < 10) {
-        let lastDrawNum = 1000;
-        const lastDraw = await Draw.findOne({ game: g._id }).sort({ closeTime: -1 });
-        if (lastDraw && lastDraw.drawCode) {
-          const match = lastDraw.drawCode.match(/#?(\d+)/);
-          if (match) lastDrawNum = parseInt(match[1]);
-        }
+        const globalCodes = await loadAllExistingDrawCodes();
+        let lastDrawNum = await getGameLastDrawNum(g._id, String(g.code || ''));
 
         let checkDay = new Date(now);
         const needed = 10 - openCount;
@@ -143,10 +140,11 @@ const syncThanTaiAndDt123 = async () => {
           if (closeCutoff > now) {
             const exists = await Draw.findOne({ game: g._id, closeTime: closeCutoff });
             if (!exists) {
-              lastDrawNum += 1;
+              const alloc = allocateNextUniqueDrawCode(lastDrawNum, globalCodes);
+              lastDrawNum = alloc.nextNum;
               await Draw.create({
                 game: g._id,
-                drawCode: `#${String(lastDrawNum).padStart(4, '0')}`,
+                drawCode: alloc.drawCode,
                 openTime: openCutoff,
                 closeTime: closeCutoff,
                 drawTime: drawCutoff,

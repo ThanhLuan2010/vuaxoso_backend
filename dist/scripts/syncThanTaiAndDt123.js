@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importDefault(require("mongoose"));
 const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
+const drawCodeHelper_1 = require("../utils/drawCodeHelper");
 dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../.env') });
 function getVNCutoffDate(date, vnHour = 17, vnMinute = 20) {
     const vnStr = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -108,13 +109,8 @@ const syncThanTaiAndDt123 = async () => {
                 closeTime: { $gt: now }
             });
             if (openCount < 10) {
-                let lastDrawNum = 1000;
-                const lastDraw = await Draw.findOne({ game: g._id }).sort({ closeTime: -1 });
-                if (lastDraw && lastDraw.drawCode) {
-                    const match = lastDraw.drawCode.match(/#?(\d+)/);
-                    if (match)
-                        lastDrawNum = parseInt(match[1]);
-                }
+                const globalCodes = await (0, drawCodeHelper_1.loadAllExistingDrawCodes)();
+                let lastDrawNum = await (0, drawCodeHelper_1.getGameLastDrawNum)(g._id, String(g.code || ''));
                 let checkDay = new Date(now);
                 const needed = 10 - openCount;
                 let created = 0;
@@ -125,10 +121,11 @@ const syncThanTaiAndDt123 = async () => {
                     if (closeCutoff > now) {
                         const exists = await Draw.findOne({ game: g._id, closeTime: closeCutoff });
                         if (!exists) {
-                            lastDrawNum += 1;
+                            const alloc = (0, drawCodeHelper_1.allocateNextUniqueDrawCode)(lastDrawNum, globalCodes);
+                            lastDrawNum = alloc.nextNum;
                             await Draw.create({
                                 game: g._id,
-                                drawCode: `#${String(lastDrawNum).padStart(4, '0')}`,
+                                drawCode: alloc.drawCode,
                                 openTime: openCutoff,
                                 closeTime: closeCutoff,
                                 drawTime: drawCutoff,

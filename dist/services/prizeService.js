@@ -602,7 +602,7 @@ const processDrawResults = async (drawId, options) => {
                                     if (matchCount === 2)
                                         boardPrize = 20000;
                                     if (matchCount === 3)
-                                        boardPrize = 50000;
+                                        boardPrize = 60000;
                                     if (matchCount === 4)
                                         boardPrize = 410000;
                                 }
@@ -2301,22 +2301,27 @@ const processDrawResults = async (drawId, options) => {
                                 // Vé có số trùng khiến số lượng duy nhất < 6: chỉ dò 1 vé duy nhất, KHÔNG bung thành Bao 4/5
                                 subTickets.push(mainPool);
                             }
+                            // Theo bảng tỉ lệ Điện Toán 6x36: cả Cơ bản và Hệ Bao đều chỉ nhận 1 mức giải thưởng cao nhất đạt được (không cộng dồn các tổ hợp con)
                             subTickets.forEach((ticket) => {
                                 let matchCount = 0;
                                 ticket.forEach((num) => {
                                     if (drawMainSet.has(num))
                                         matchCount++;
                                 });
+                                let ticketPrize = 0;
                                 if (matchCount === 6)
-                                    boardPrize += dbPrize;
+                                    ticketPrize = dbPrize;
                                 else if (matchCount === 5)
-                                    boardPrize += nhatPrize;
+                                    ticketPrize = nhatPrize;
                                 else if (matchCount === 4)
-                                    boardPrize += nhiPrize;
+                                    ticketPrize = nhiPrize;
                                 else if (matchCount === 3)
-                                    boardPrize += baPrize;
+                                    ticketPrize = baPrize;
                                 else if (matchCount === 2)
-                                    boardPrize += tuPrize;
+                                    ticketPrize = tuPrize;
+                                if (ticketPrize > boardPrize) {
+                                    boardPrize = ticketPrize;
+                                }
                             });
                             if (boardPrize > 0) {
                                 isWinner = true;
