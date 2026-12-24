@@ -602,7 +602,7 @@ const processDrawResults = async (drawId, options) => {
                                     if (matchCount === 2)
                                         boardPrize = 20000;
                                     if (matchCount === 3)
-                                        boardPrize = 60000;
+                                        boardPrize = 50000;
                                     if (matchCount === 4)
                                         boardPrize = 410000;
                                 }
@@ -1151,11 +1151,31 @@ const processDrawResults = async (drawId, options) => {
                                     let singlePrize = 0;
                                     if (order.gameType === 'loto_235' || order.gameType?.includes('loto') || game.code === 'loto_235' || game.code.includes('loto')) {
                                         const numLen = ticketStr.length;
-                                        if (pTypeLower.includes('bao 2 số') || pTypeLower.includes('bao 2 so') || pTypeLower.includes('bao lô tô 2') || order.gameType === 'bao_loto_2' || game.code === 'bao_loto_2') {
-                                            // Bao 2 số: Trúng 2 số cuối của 27 giải (x2.7)
+                                        if (order.gameType === 'bao_loto_2' || game.code === 'bao_loto_2' || pTypeLower.includes('bao lô tô 2')) {
+                                            // Bao Lô Tô 2 Số (27 giải MB): tính theo tiền cược 1 con (cost / 27 / numCount), tỉ lệ chuẩn 99.9
+                                            const baoLoto2Rates = gameRatesMap['bao_loto_2'] || game.payoutRates || {};
+                                            const rawRate = baoLoto2Rates['Bao 2 số'] || baoLoto2Rates['bao_2'] || baoLoto2Rates['Bao lô tô 2 số'];
+                                            const parsedRate = rawRate ? Number(rawRate) : 99.9;
+                                            const rate = parsedRate === 99 ? 99.9 : parsedRate;
+                                            const inferredUnit = Math.max(100, Math.round((board.cost || 27000) / (27 * Math.max(1, numCount))));
+                                            const unitBet = (board.baseCost && board.baseCost > 0 && board.baseCost <= inferredUnit + 1)
+                                                ? board.baseCost
+                                                : inferredUnit;
+                                            const cleanTicket = String(ticketStr || '').trim().padStart(2, '0').slice(-2);
                                             for (let i = 0; i < w.length; i++) {
-                                                if (w[i]?.endsWith(ticketStr)) {
-                                                    singlePrize += betPerNum * 2.7;
+                                                const winLast2 = String(w[i] || '').trim().padStart(2, '0').slice(-2);
+                                                if (winLast2 === cleanTicket) {
+                                                    singlePrize += Math.round(unitBet * rate);
+                                                }
+                                            }
+                                        }
+                                        else if (pTypeLower.includes('bao 2 số') || pTypeLower.includes('bao 2 so')) {
+                                            // Tab Bao 2 số trong Lô tô 2,3,5: Trúng 2 số cuối của 27 giải (x2.7 theo tổng tiền)
+                                            const cleanTicket = String(ticketStr || '').trim().padStart(2, '0').slice(-2);
+                                            for (let i = 0; i < w.length; i++) {
+                                                const winLast2 = String(w[i] || '').trim().padStart(2, '0').slice(-2);
+                                                if (winLast2 === cleanTicket) {
+                                                    singlePrize += Math.round(betPerNum * 2.7);
                                                 }
                                             }
                                         }

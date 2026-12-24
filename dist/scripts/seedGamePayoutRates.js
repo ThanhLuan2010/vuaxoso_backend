@@ -170,7 +170,7 @@ const DEFAULT_RATES_MN_MT = {
     'Lô Trượt Xiên 10': 4.3
 };
 const DEFAULT_RATES_BAO_LOTO_2 = {
-    'Bao 2 số': 99
+    'Bao 2 số': 99.9
 };
 const DEFAULT_RATES_BINGO18 = {
     'Một số': 2,
