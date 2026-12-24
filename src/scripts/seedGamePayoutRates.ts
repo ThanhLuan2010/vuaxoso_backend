@@ -168,7 +168,7 @@ const DEFAULT_RATES_MN_MT: Record<string, number> = {
 };
 
 const DEFAULT_RATES_BAO_LOTO_2: Record<string, number> = {
-  'Bao 2 số': 99
+  'Bao 2 số': 99.9
 };
 
 const DEFAULT_RATES_BINGO18: Record<string, number> = {
