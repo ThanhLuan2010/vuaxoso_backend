@@ -1400,7 +1400,7 @@ const getOrderById = async (req, res) => {
 exports.getOrderById = getOrderById;
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const buildOrderAdminConditions = async (params) => {
-    const { date, startDate, endDate, search, result, province, minBet, minWin, userId, playType, orderId, number, drawCode, } = params || {};
+    const { date, startDate, endDate, search, result, province, gameType, minBet, minWin, userId, playType, orderId, number, drawCode, } = params || {};
     const andConditions = [];
     const effectiveStart = startDate || (date && !endDate ? date : undefined);
     const effectiveEnd = endDate || (date && !startDate ? date : undefined);
@@ -1541,6 +1541,84 @@ const buildOrderAdminConditions = async (params) => {
         andConditions.push({
             $or: [{ provinceName: province }, { gameType: province }]
         });
+    }
+    if (gameType && String(gameType).trim() && String(gameType).trim() !== "all") {
+        const gt = String(gameType).trim();
+        const GAME_TYPE_ALIASES = {
+            keno: ['keno'],
+            bao_keno: ['bao_keno'],
+            clln_keno: ['clln_keno'],
+            power_655: ['power_655', 'power'],
+            mega_645: ['mega_645', 'mega'],
+            max_3d: ['max_3d', 'max_3d_pro', 'max_3d_plus', 'max3d'],
+            max_4d: ['max_4d', 'max4d'],
+            lotto_535: ['lotto_535'],
+            lotto_570: ['lotto_570'],
+            bingo18: ['bingo18', 'bingo_18'],
+            dientoan_636: ['dientoan_636'],
+            bao_636: ['bao_636'],
+            than_tai_4: ['than_tai_4', 'than_tai'],
+            dientoan_123: ['dientoan_123', 'dientoan123', 'dt123'],
+            loto_235: ['loto_235'],
+            loto_cap: ['loto_cap'],
+            truot_loto: ['truot_loto'],
+            bao_loto_2: ['bao_loto_2'],
+        };
+        if (gt === 'group:vietlott') {
+            andConditions.push({
+                gameType: {
+                    $in: [
+                        'keno', 'bao_keno', 'clln_keno',
+                        'power_655', 'power', 'mega_645', 'mega',
+                        'max_3d', 'max_3d_pro', 'max_3d_plus', 'max3d',
+                        'max_4d', 'max4d', 'lotto_535', 'lotto_570'
+                    ]
+                }
+            });
+        }
+        else if (gt === 'group:dientoan') {
+            andConditions.push({
+                gameType: {
+                    $in: [
+                        'dientoan_636', 'bao_636', 'than_tai_4', 'than_tai',
+                        'dientoan_123', 'dientoan123', 'dt123',
+                        'bingo18', 'bingo_18',
+                        'loto_235', 'loto_cap', 'truot_loto', 'bao_loto_2'
+                    ]
+                }
+            });
+        }
+        else if (gt === 'group:3mien') {
+            andConditions.push({
+                $or: [
+                    { gameType: { $in: ['MB', 'MT', 'MN', 'mb', 'mt', 'mn', 'xoso_3mien', 'lode', 'lode_3mien', 'xsmb', 'xsmt', 'xsmn'] } },
+                    { gameType: { $regex: /^kienthiet_/i } }
+                ]
+            });
+        }
+        else if (gt.toUpperCase() === 'MB' || gt.toUpperCase() === 'MT' || gt.toUpperCase() === 'MN') {
+            const regionUpper = gt.toUpperCase();
+            const regionLower = gt.toLowerCase();
+            const regionProvs = await Province_1.default.find({ region: regionUpper }).select('provinceId name').lean();
+            const provCodes = regionProvs.map((p) => `kienthiet_${p.provinceId}`);
+            const provNames = regionProvs.map((p) => p.name).filter(Boolean);
+            const regionOr = [
+                { gameType: { $in: [regionUpper, regionLower, `xs${regionLower}`, `kienthiet_${regionLower}`, ...provCodes] } }
+            ];
+            if (regionUpper === 'MB') {
+                regionOr.push({ provinceName: { $regex: /miền bắc|hà nội|mb/i } });
+            }
+            else if (provNames.length > 0) {
+                regionOr.push({ provinceName: { $in: provNames } });
+            }
+            andConditions.push({ $or: regionOr });
+        }
+        else if (GAME_TYPE_ALIASES[gt]) {
+            andConditions.push({ gameType: { $in: GAME_TYPE_ALIASES[gt] } });
+        }
+        else {
+            andConditions.push({ gameType: gt });
+        }
     }
     if (minBet) {
         andConditions.push({ totalCost: { $gte: Number(minBet) } });

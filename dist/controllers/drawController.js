@@ -860,7 +860,7 @@ const getAllDraws = async (req, res) => {
         }
         const page = Math.max(1, parseInt(req.query.page) || 1);
         const limit = Math.max(1, Math.min(100, parseInt(req.query.limit) || 10));
-        const { gameId, provinceId, status, search, date } = req.query;
+        const { gameId, gameType, provinceId, status, search, date } = req.query;
         let query = {};
         if (gameId) {
             if (mongoose_1.default.Types.ObjectId.isValid(gameId)) {
@@ -889,6 +889,22 @@ const getAllDraws = async (req, res) => {
                     // Trả về mảng rỗng nếu không tìm thấy loại game hợp lệ thay vì lỗi CastError 500
                     return res.json({ data: [], total: 0, page, limit, totalPages: 0 });
                 }
+            }
+        }
+        if (gameType && gameType !== "all") {
+            const matchedGames = await Game_1.default.find({ type: gameType }).select("_id").lean();
+            const matchedGameIds = matchedGames.map((g) => g._id);
+            if (matchedGameIds.length === 0) {
+                return res.json({ data: [], total: 0, page, limit, totalPages: 0 });
+            }
+            if (query.game) {
+                const hasMatch = matchedGameIds.some((id) => String(id) === String(query.game));
+                if (!hasMatch) {
+                    return res.json({ data: [], total: 0, page, limit, totalPages: 0 });
+                }
+            }
+            else {
+                query.game = { $in: matchedGameIds };
             }
         }
         if (provinceId && provinceId !== "all") {
