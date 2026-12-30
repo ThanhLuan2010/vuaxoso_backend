@@ -830,12 +830,11 @@ const processDrawResults = async (drawId, options) => {
                     }
                     else if (game.code === 'lotto_535' || game.code === 'lotto_570') {
                         const is570 = game.code === 'lotto_570';
-                        const maxNum = is570 ? 70 : 35;
                         const jackpotBase = is570 ? 6000000000 : 3000000000;
                         const jackpotPrize = (draw.jackpotAmount && draw.jackpotAmount > 0)
                             ? Math.max(draw.jackpotAmount, jackpotBase)
                             : jackpotBase;
-                        // Bảng trả thưởng Lotto 5/35 theo đúng bảng Excel quy ước (ngoài các giải liệt kê = 0đ)
+                        // Bảng trả thưởng Lotto 5/35 & 5/70 theo đúng bảng Excel quy ước (ngoài các giải liệt kê = 0đ)
                         const LOTTO535_MAIN_BAO_PRIZES = {
                             4: { baseCost: 310000, hit4Sp: 5640000, hit1to3Sp: 100000 },
                             6: { baseCost: 60000, hit5Sp: 3025000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000 },
@@ -848,6 +847,19 @@ const processDrawResults = async (drawId, options) => {
                             13: { baseCost: 12870000, hit5Sp: 3237660000, hit5NoSp: 13300000, hit4Sp: 11200000, hit1to3Sp: 180000, hit0Sp: 10000 },
                             14: { baseCost: 20020000, hit5Sp: 3276960000, hit5NoSp: 13400000, hit4Sp: 11300000, hit1to3Sp: 190000, hit0Sp: 10000 },
                             15: { baseCost: 30030000, hit5Sp: 3320020000, hit5NoSp: 13500000, hit4Sp: 11400000, hit1to3Sp: 200000, hit0Sp: 10000 },
+                        };
+                        const LOTTO570_MAIN_BAO_PRIZES = {
+                            4: { baseCost: 310000, hit4Sp: 38000000, hit1to3Sp: 100000 },
+                            6: { baseCost: 60000, hit5Sp: 6025000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000 },
+                            7: { baseCost: 210000, hit5Sp: 6051000000, hit5NoSp: 12700000, hit4Sp: 10600000, hit1to3Sp: 120000 },
+                            8: { baseCost: 560000, hit5Sp: 6078100000, hit5NoSp: 12800000, hit4Sp: 10700000, hit1to3Sp: 130000, hit0Sp: 10000 },
+                            9: { baseCost: 1260000, hit5Sp: 6106450000, hit5NoSp: 12900000, hit4Sp: 10800000, hit1to3Sp: 140000, hit0Sp: 10000 },
+                            10: { baseCost: 2520000, hit5Sp: 6136260000, hit5NoSp: 13000000, hit4Sp: 10900000, hit1to3Sp: 150000, hit0Sp: 10000 },
+                            11: { baseCost: 4620000, hit5Sp: 6167810000, hit5NoSp: 13100000, hit4Sp: 11000000, hit1to3Sp: 160000, hit0Sp: 10000 },
+                            12: { baseCost: 7920000, hit5Sp: 6201460000, hit5NoSp: 13200000, hit4Sp: 11100000, hit1to3Sp: 170000, hit0Sp: 10000 },
+                            13: { baseCost: 12870000, hit5Sp: 6237660000, hit5NoSp: 13300000, hit4Sp: 11200000, hit1to3Sp: 180000, hit0Sp: 10000 },
+                            14: { baseCost: 20020000, hit5Sp: 6276960000, hit5NoSp: 13400000, hit4Sp: 11300000, hit1to3Sp: 190000, hit0Sp: 10000 },
+                            15: { baseCost: 30030000, hit5Sp: 6320020000, hit5NoSp: 13500000, hit4Sp: 11400000, hit1to3Sp: 200000, hit0Sp: 10000 },
                         };
                         const LOTTO535_SPECIAL_BAO_PRIZES = {
                             2: { hit5NoSp: 20000000, hit4Sp: 10000000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 20000 },
@@ -862,6 +874,21 @@ const processDrawResults = async (drawId, options) => {
                             11: { hit5NoSp: 768867188, hit4Sp: 384433594, hit4NoSp: 38443359, hit1to3Sp: 7688672, hit0Sp: 768867 },
                             12: { hit5NoSp: 1153300781, hit4Sp: 576650391, hit4NoSp: 57665039, hit1to3Sp: 11533008, hit0Sp: 1153301 },
                         };
+                        const LOTTO570_SPECIAL_BAO_PRIZES = {
+                            2: { hit5NoSp: 20000000, hit4Sp: 20000000, hit4NoSp: 18000000, hit1to3Sp: 18000000, hit0Sp: 20000 },
+                            3: { hit5NoSp: 30000000, hit4Sp: 30000000, hit4NoSp: 27000000, hit1to3Sp: 27000000, hit0Sp: 30000 },
+                            4: { hit5NoSp: 45000000, hit4Sp: 45000000, hit4NoSp: 40500000, hit1to3Sp: 40500000, hit0Sp: 45000 },
+                            5: { hit5NoSp: 67500000, hit4Sp: 67500000, hit4NoSp: 60750000, hit1to3Sp: 60750000, hit0Sp: 67500 },
+                            6: { hit5NoSp: 101250000, hit4Sp: 101250000, hit4NoSp: 91125000, hit1to3Sp: 91125000, hit0Sp: 101250 },
+                            7: { hit5NoSp: 151875000, hit4Sp: 151875000, hit4NoSp: 136687500, hit1to3Sp: 136687500, hit0Sp: 151875 },
+                            8: { hit5NoSp: 227812500, hit4Sp: 227812500, hit4NoSp: 205031250, hit1to3Sp: 205031250, hit0Sp: 227813 },
+                            9: { hit5NoSp: 341718750, hit4Sp: 341718750, hit4NoSp: 307546875, hit1to3Sp: 307546875, hit0Sp: 341719 },
+                            10: { hit5NoSp: 512578125, hit4Sp: 512578125, hit4NoSp: 461320313, hit1to3Sp: 461320313, hit0Sp: 512578 },
+                            11: { hit5NoSp: 768867188, hit4Sp: 768867188, hit4NoSp: 691980469, hit1to3Sp: 691980469, hit0Sp: 768867 },
+                            12: { hit5NoSp: 1153300781, hit4Sp: 1153300781, hit4NoSp: 1037970703, hit1to3Sp: 1037970703, hit0Sp: 1153301 },
+                        };
+                        const mainBaoTable = is570 ? LOTTO570_MAIN_BAO_PRIZES : LOTTO535_MAIN_BAO_PRIZES;
+                        const specialBaoTable = is570 ? LOTTO570_SPECIAL_BAO_PRIZES : LOTTO535_SPECIAL_BAO_PRIZES;
                         // Phân biệt rõ ràng 5 số thường (drawMain) và 1 số đặc biệt (drawSpecial)
                         let drawMain = [];
                         let drawSpecial = '';
@@ -886,7 +913,6 @@ const processDrawResults = async (drawId, options) => {
                             const drawMainSet = new Set(drawMain);
                             allBoards.forEach((board) => {
                                 let boardPrize = 0;
-                                let subTickets = [];
                                 let mainPool = Array.from(new Set((board.numbers || [])
                                     .map((n) => String(n).trim())
                                     .filter((n) => /^\d+$/.test(n))
@@ -901,50 +927,72 @@ const processDrawResults = async (drawId, options) => {
                                     specialPool = [mainPool[5]];
                                     mainPool = mainPool.slice(0, 5);
                                 }
-                                if (!is570) {
-                                    const matchCount = mainPool.filter((n) => drawMainSet.has(n)).length;
-                                    const hasSpecial = specialPool.some((s) => s === drawSpecial);
-                                    let baseBoardCost = 10000;
-                                    if (mainPool.length === 5 && specialPool.length >= 2) {
-                                        // Bao số ĐB (Bao 2 -> Bao 12)
-                                        const rule = LOTTO535_SPECIAL_BAO_PRIZES[specialPool.length];
-                                        baseBoardCost = specialPool.length * 10000;
-                                        if (rule) {
-                                            if (matchCount === 5 && hasSpecial)
-                                                boardPrize = jackpotPrize;
-                                            else if (matchCount === 5 && !hasSpecial)
-                                                boardPrize = rule.hit5NoSp;
-                                            else if (matchCount === 4 && hasSpecial)
-                                                boardPrize = rule.hit4Sp;
-                                            else if (matchCount === 4 && !hasSpecial)
-                                                boardPrize = rule.hit4NoSp;
-                                            else if (matchCount >= 1 && matchCount <= 3 && hasSpecial)
-                                                boardPrize = rule.hit1to3Sp;
-                                            else if (matchCount === 0 && hasSpecial)
-                                                boardPrize = rule.hit0Sp;
-                                        }
+                                const matchCount = mainPool.filter((n) => drawMainSet.has(n)).length;
+                                const hasSpecial = specialPool.some((s) => s === drawSpecial);
+                                let baseBoardCost = 10000;
+                                if (mainPool.length === 5 && specialPool.length >= 2) {
+                                    // Bao số ĐB (Bao 2 -> Bao 12)
+                                    const rule = specialBaoTable[specialPool.length];
+                                    baseBoardCost = specialPool.length * 10000;
+                                    if (rule) {
+                                        if (matchCount === 5 && hasSpecial)
+                                            boardPrize = jackpotPrize;
+                                        else if (matchCount === 5 && !hasSpecial)
+                                            boardPrize = rule.hit5NoSp;
+                                        else if (matchCount === 4 && hasSpecial)
+                                            boardPrize = rule.hit4Sp;
+                                        else if (matchCount === 4 && !hasSpecial)
+                                            boardPrize = rule.hit4NoSp;
+                                        else if (matchCount >= 1 && matchCount <= 3 && hasSpecial)
+                                            boardPrize = rule.hit1to3Sp;
+                                        else if (matchCount === 0 && hasSpecial)
+                                            boardPrize = rule.hit0Sp;
                                     }
-                                    else if (mainPool.length === 4 || (mainPool.length >= 6 && mainPool.length <= 15)) {
-                                        // Bao số chính (Bao 4, Bao 6 -> Bao 15)
-                                        const rule = LOTTO535_MAIN_BAO_PRIZES[mainPool.length];
-                                        if (rule) {
-                                            baseBoardCost = rule.baseCost;
-                                            const jackpotExtra = Math.max(0, jackpotPrize - 3000000000);
-                                            if (matchCount === 5 && hasSpecial && rule.hit5Sp)
-                                                boardPrize = rule.hit5Sp + jackpotExtra;
-                                            else if (matchCount === 5 && !hasSpecial && rule.hit5NoSp)
-                                                boardPrize = rule.hit5NoSp;
-                                            else if (matchCount === 4 && hasSpecial)
-                                                boardPrize = rule.hit4Sp;
-                                            else if (matchCount >= 1 && matchCount <= 3 && hasSpecial)
-                                                boardPrize = rule.hit1to3Sp;
-                                            else if (matchCount === 0 && hasSpecial && rule.hit0Sp)
-                                                boardPrize = rule.hit0Sp;
-                                        }
+                                }
+                                else if (mainPool.length === 4 || (mainPool.length >= 6 && mainPool.length <= 15)) {
+                                    // Bao số chính (Bao 4, Bao 6 -> Bao 15)
+                                    const rule = mainBaoTable[mainPool.length];
+                                    if (rule) {
+                                        baseBoardCost = rule.baseCost;
+                                        const jackpotExtra = Math.max(0, jackpotPrize - jackpotBase);
+                                        if (matchCount === 5 && hasSpecial && rule.hit5Sp)
+                                            boardPrize = rule.hit5Sp + jackpotExtra;
+                                        else if (matchCount === 5 && !hasSpecial && rule.hit5NoSp)
+                                            boardPrize = rule.hit5NoSp;
+                                        else if (matchCount === 4 && hasSpecial)
+                                            boardPrize = rule.hit4Sp;
+                                        else if (matchCount >= 1 && matchCount <= 3 && hasSpecial)
+                                            boardPrize = rule.hit1to3Sp;
+                                        else if (matchCount === 0 && hasSpecial && rule.hit0Sp)
+                                            boardPrize = rule.hit0Sp;
                                     }
-                                    else if (mainPool.length === 5) {
-                                        // Cơ bản (5 số chính + 1 số ĐB)
-                                        baseBoardCost = 10000;
+                                }
+                                else if (mainPool.length === 5) {
+                                    // Cơ bản (5 số chính + 1 số ĐB)
+                                    baseBoardCost = 10000;
+                                    if (is570) {
+                                        if (matchCount === 5 && hasSpecial)
+                                            boardPrize = jackpotPrize;
+                                        else if (matchCount === 5 && !hasSpecial)
+                                            boardPrize = 10000000;
+                                        else if (matchCount === 4 && hasSpecial)
+                                            boardPrize = 10000000;
+                                        else if (matchCount === 4 && !hasSpecial)
+                                            boardPrize = 9000000;
+                                        else if (matchCount === 3 && hasSpecial)
+                                            boardPrize = 9000000;
+                                        else if (matchCount === 3 && !hasSpecial)
+                                            boardPrize = 5000000;
+                                        else if (matchCount === 2 && hasSpecial)
+                                            boardPrize = 5000000;
+                                        else if (matchCount === 1 && hasSpecial)
+                                            boardPrize = 1000000;
+                                        else if (matchCount === 0 && hasSpecial)
+                                            boardPrize = 100000;
+                                        else if (matchCount === 1 && !hasSpecial)
+                                            boardPrize = 10000;
+                                    }
+                                    else {
                                         if (matchCount === 5 && hasSpecial)
                                             boardPrize = jackpotPrize;
                                         else if (matchCount === 5 && !hasSpecial)
@@ -960,80 +1008,10 @@ const processDrawResults = async (drawId, options) => {
                                         else if (matchCount >= 0 && matchCount <= 2 && hasSpecial)
                                             boardPrize = 10000;
                                     }
-                                    if (boardPrize > 0) {
-                                        isWinner = true;
-                                        const multiplier = Math.max(1, Math.round((board.cost || baseBoardCost) / baseBoardCost));
-                                        prizeAmount += boardPrize * multiplier;
-                                    }
-                                    return;
                                 }
-                                // Luôn đảm bảo có pool số đặc biệt để duyệt (kể cả khi không có số ĐB thì vẫn tính giải số thường)
-                                const effectiveSpecialPool = specialPool.length > 0 ? specialPool : [''];
-                                if (mainPool.length === 4) {
-                                    // Bao 4
-                                    for (let i = 1; i <= maxNum; i++) {
-                                        const num = String(i).padStart(2, '0');
-                                        if (!mainPool.includes(num)) {
-                                            effectiveSpecialPool.forEach((s) => {
-                                                subTickets.push({ main: [...mainPool, num], special: s });
-                                            });
-                                        }
-                                    }
-                                }
-                                else if (mainPool.length >= 5) {
-                                    // Cơ bản (5 số), Bao 6-15
-                                    const combinations = getCombinationsList(mainPool, 5);
-                                    combinations.forEach((combo) => {
-                                        effectiveSpecialPool.forEach((s) => {
-                                            subTickets.push({ main: combo, special: s });
-                                        });
-                                    });
-                                }
-                                subTickets.forEach((ticket) => {
-                                    let matchCount = 0;
-                                    const hasSpecial = Boolean(ticket.special && ticket.special === drawSpecial);
-                                    ticket.main.forEach((num) => {
-                                        if (drawMain.includes(num))
-                                            matchCount++;
-                                    });
-                                    if (is570) {
-                                        // Cơ cấu thưởng Lotto 5/70 (Mega Millions) theo bảng tỉ lệ thắng chuẩn:
-                                        // 1. Trúng 5 số trắng + 1 số Mega Ball: 6,000,000,000đ (Jackpot)
-                                        if (matchCount === 5 && hasSpecial)
-                                            boardPrize += jackpotPrize;
-                                        // 2. Trúng 5 số trắng + 0 Mega Ball: 10,000,000đ
-                                        else if (matchCount === 5 && !hasSpecial)
-                                            boardPrize += 10000000;
-                                        // 3. Trúng 4 số trắng + 1 số Mega Ball: 10,000,000đ
-                                        else if (matchCount === 4 && hasSpecial)
-                                            boardPrize += 10000000;
-                                        // 4. Trúng 4 số trắng + 0 Mega Ball: 9,000,000đ
-                                        else if (matchCount === 4 && !hasSpecial)
-                                            boardPrize += 9000000;
-                                        // 5. Trúng 3 số trắng + 1 số Mega Ball: 9,000,000đ
-                                        else if (matchCount === 3 && hasSpecial)
-                                            boardPrize += 9000000;
-                                        // 6. Trúng 3 số trắng + 0 Mega Ball: 5,000,000đ
-                                        else if (matchCount === 3 && !hasSpecial)
-                                            boardPrize += 5000000;
-                                        // 7. Trúng 2 số trắng + 1 số Mega Ball: 5,000,000đ
-                                        else if (matchCount === 2 && hasSpecial)
-                                            boardPrize += 5000000;
-                                        // 8. Trúng 1 số trắng + 1 Mega Ball: 1,000,000đ
-                                        else if (matchCount === 1 && hasSpecial)
-                                            boardPrize += 1000000;
-                                        // 9. Trúng 0 số trắng + 1 Mega Ball: 100,000đ
-                                        else if (matchCount === 0 && hasSpecial)
-                                            boardPrize += 100000;
-                                        // 10. Trúng 1 số trắng + 0 Mega Ball: 10,000đ
-                                        else if (matchCount === 1 && !hasSpecial)
-                                            boardPrize += 10000;
-                                    }
-                                });
                                 if (boardPrize > 0) {
                                     isWinner = true;
-                                    const comboCount = Math.max(1, subTickets.length);
-                                    const multiplier = Math.max(1, Math.round((board.cost || 10000) / comboCount / 10000));
+                                    const multiplier = Math.max(1, Math.round((board.cost || baseBoardCost) / baseBoardCost));
                                     prizeAmount += boardPrize * multiplier;
                                 }
                             });
@@ -1257,57 +1235,68 @@ const processDrawResults = async (drawId, options) => {
                                                 }
                                             }
                                         }
-                                        else if ((pTypeLower.includes('2 số') || pTypeLower.includes('2 so') || numLen === 2) && numLen === 2) {
-                                            // Trúng 2 số: x90
-                                            if (w[0]?.length >= 5) {
-                                                if (w[0].slice(-2) === ticketStr)
-                                                    singlePrize += betPerNum * 90;
-                                                if (w[0].slice(0, 2) === ticketStr)
-                                                    singlePrize += betPerNum * 90;
+                                        else if (pTypeLower.includes('5 số') || pTypeLower.includes('5 so') || numLen === 5) {
+                                            // Lô tô 5 số (27 giải MB):
+                                            // - ĐB (w[0]) hoặc Giải Nhất (w[1]): trùng 5 số -> x90,000
+                                            // - Giải Nhì (w[2..3]) & Giải Ba (w[4..9]): trùng 5 số -> x10
+                                            // - Giải Tư & Năm (w[10..19]): trùng 4 số cuối -> x10
+                                            // - Giải Sáu (w[20..22]): trùng 3 số cuối -> x10
+                                            // - Giải Bảy (w[23..26]): trùng 2 số cuối -> x10
+                                            const target5 = String(ticketStr || '').trim().padStart(5, '0').slice(-5);
+                                            const wClean = w.map((x) => String(x || '').trim());
+                                            for (const idx of [0, 1]) {
+                                                if (wClean[idx] && wClean[idx].padStart(5, '0').slice(-5) === target5) {
+                                                    singlePrize += betPerNum * 90000;
+                                                }
                                             }
-                                            if (w[1]?.length >= 5) {
-                                                if (w[1].slice(-2) === ticketStr)
-                                                    singlePrize += betPerNum * 90;
-                                                if (w[1].slice(0, 2) === ticketStr)
-                                                    singlePrize += betPerNum * 90;
+                                            for (let i = 2; i <= 9 && i < wClean.length; i++) {
+                                                if (wClean[i] && wClean[i].padStart(5, '0').slice(-5) === target5) {
+                                                    singlePrize += betPerNum * 10;
+                                                }
                                             }
-                                        }
-                                        else if ((pTypeLower.includes('3 số') || pTypeLower.includes('3 so') || numLen === 3) && numLen === 3) {
-                                            // Trúng 3 số: x900
-                                            if (w[0]?.length >= 5) {
-                                                if (w[0].slice(-3) === ticketStr)
-                                                    singlePrize += betPerNum * 900;
-                                                if (w[0].slice(0, 3) === ticketStr)
-                                                    singlePrize += betPerNum * 900;
+                                            const target4 = target5.slice(-4);
+                                            for (let i = 10; i <= 19 && i < wClean.length; i++) {
+                                                if (wClean[i] && wClean[i].padStart(4, '0').slice(-4) === target4) {
+                                                    singlePrize += betPerNum * 10;
+                                                }
                                             }
-                                            if (w[1]?.length >= 5) {
-                                                if (w[1].slice(-3) === ticketStr)
-                                                    singlePrize += betPerNum * 900;
-                                                if (w[1].slice(0, 3) === ticketStr)
-                                                    singlePrize += betPerNum * 900;
+                                            const target3 = target5.slice(-3);
+                                            for (let i = 20; i <= 22 && i < wClean.length; i++) {
+                                                if (wClean[i] && wClean[i].padStart(3, '0').slice(-3) === target3) {
+                                                    singlePrize += betPerNum * 10;
+                                                }
                                             }
-                                        }
-                                        else if ((pTypeLower.includes('4 số') || pTypeLower.includes('4 so') || numLen === 4) && numLen === 4) {
-                                            // Trúng 4 số: x9000
-                                            if (w[0]?.length >= 5) {
-                                                if (w[0].slice(-4) === ticketStr)
-                                                    singlePrize += betPerNum * 9000;
-                                                if (w[0].slice(0, 4) === ticketStr)
-                                                    singlePrize += betPerNum * 9000;
-                                            }
-                                            if (w[1]?.length >= 5) {
-                                                if (w[1].slice(-4) === ticketStr)
-                                                    singlePrize += betPerNum * 9000;
-                                                if (w[1].slice(0, 4) === ticketStr)
-                                                    singlePrize += betPerNum * 9000;
+                                            const target2 = target5.slice(-2);
+                                            for (let i = 23; i <= 26 && i < wClean.length; i++) {
+                                                if (wClean[i] && wClean[i].padStart(2, '0').slice(-2) === target2) {
+                                                    singlePrize += betPerNum * 10;
+                                                }
                                             }
                                         }
-                                        else if ((pTypeLower.includes('5 số') || pTypeLower.includes('5 so') || numLen === 5) && numLen === 5) {
-                                            // Trúng 5 số: x90,000
-                                            if (w[0] === ticketStr)
-                                                singlePrize += betPerNum * 90000;
-                                            if (w[1] === ticketStr)
-                                                singlePrize += betPerNum * 90000;
+                                        else {
+                                            // Lô tô 2 / 3 / 4 số (4 cửa: cuối ĐB, đầu ĐB, cuối Giải Nhất, đầu Giải Nhất)
+                                            const digitCfg = (pTypeLower.includes('2 số') || pTypeLower.includes('2 so') || numLen === 2) && numLen === 2 ? { d: 2, tailDbRate: 90 }
+                                                : (pTypeLower.includes('3 số') || pTypeLower.includes('3 so') || numLen === 3) && numLen === 3 ? { d: 3, tailDbRate: 900 }
+                                                    : (pTypeLower.includes('4 số') || pTypeLower.includes('4 so') || numLen === 4) && numLen === 4 ? { d: 4, tailDbRate: 9000 }
+                                                        : null;
+                                            if (digitCfg) {
+                                                const { d, tailDbRate } = digitCfg;
+                                                const target = String(ticketStr || '').trim().padStart(d, '0').slice(-d);
+                                                const specialStr = String(w[0] || '').trim();
+                                                const g1Str = String(w[1] || '').trim();
+                                                if (specialStr.length >= 5) {
+                                                    if (specialStr.slice(-d) === target)
+                                                        singlePrize += betPerNum * tailDbRate;
+                                                    if (specialStr.slice(0, d) === target)
+                                                        singlePrize += betPerNum * 10;
+                                                }
+                                                if (g1Str.length >= 5) {
+                                                    if (g1Str.slice(-d) === target)
+                                                        singlePrize += betPerNum * 10;
+                                                    if (g1Str.slice(0, d) === target)
+                                                        singlePrize += betPerNum * 10;
+                                                }
+                                            }
                                         }
                                     }
                                     else {

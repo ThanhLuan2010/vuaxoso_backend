@@ -435,7 +435,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
     // PASS 1: Keno Jackpot calculation
     let totalJackpotWinners = 0;
     if (game.code === 'keno') {
-      const drawNumbers = new Set(draw.winningNumbers);
+      const drawNumbers = new Set(draw.winningNumbers.map((n: any) => String(n || '').trim().padStart(2, '0')));
       orders.forEach(order => {
         let allBoards: { numbers: string[], cost: number }[] = [];
         if (order.items && order.items.length > 0) allBoards = order.items.map(item => ({ numbers: item.numbers, cost: item.cost }));
@@ -444,7 +444,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
         allBoards.forEach((board) => {
           if (board.numbers.length === 10) {
             let matchCount = 0;
-            board.numbers.forEach((numStr: string) => { if (drawNumbers.has(numStr)) matchCount++; });
+            board.numbers.forEach((numStr: string) => { if (drawNumbers.has(String(numStr || '').trim().padStart(2, '0'))) matchCount++; });
             if (matchCount === 10) {
               const multiplier = Math.floor(board.cost / 10000);
               totalJackpotWinners += (multiplier > 0 ? multiplier : 1);
@@ -454,8 +454,8 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
       });
     }
     const maxJackpotPool = 10000000000; // 10 Tỷ
-    let jackpotPrizePerWinner = 1000010000; // 1 Tỷ + 10k
-    if (totalJackpotWinners * 1000010000 > maxJackpotPool) {
+    let jackpotPrizePerWinner = 200000000; // 200 Triệu (x20.000)
+    if (totalJackpotWinners * 200000000 > maxJackpotPool) {
       jackpotPrizePerWinner = Math.floor(maxJackpotPool / totalJackpotWinners);
     }
 
@@ -497,7 +497,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
 
         if (isBaoKeno) {
           // BAO KENO LOGIC (Theo bảng tỷ lệ thưởng chuẩn)
-          const drawNumbers = new Set(draw.winningNumbers);
+          const drawNumbers = new Set(draw.winningNumbers.map((n: any) => String(n || '').trim().padStart(2, '0')));
           const BAO_KENO_RATES: Record<number, number> = {
             2: 9,      // Bậc 2: 1 ăn 9 -> 90.000đ
             3: 30,     // Bậc 3: 1 ăn 30 -> 300.000đ
@@ -523,11 +523,11 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
           allBoards.forEach((board) => {
             let matchCount = 0;
             board.numbers.forEach((numStr) => {
-              if (drawNumbers.has(numStr)) matchCount++;
+              if (drawNumbers.has(String(numStr || '').trim().padStart(2, '0'))) matchCount++;
             });
 
             // Lấy Bậc K từ playType (vd: "Bao 3 - Bậc 2") hoặc từ số lượng con nếu là vé xiên cũ
-            const match = (order.playType || '').match(/Bậc\s+(\d+)/i);
+            const match = (board.playType || order.playType || '').match(/Bậc\s+(\d+)/i);
             const baoBac = match ? parseInt(match[1], 10) : (board.numbers.length <= 10 ? board.numbers.length : 2);
             const baoType = board.numbers.length;
 
@@ -547,7 +547,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
           });
         } else {
           // Keno Cơ Bản & Chẵn Lẻ - Lớn Nhỏ
-          const drawNumbers = new Set(draw.winningNumbers);
+          const drawNumbers = new Set(draw.winningNumbers.map((n: any) => String(n || '').trim().padStart(2, '0')));
           let lonCount = 0, nhoCount = 0, chanCount = 0, leCount = 0;
           draw.winningNumbers.forEach(n => {
              const num = parseInt(n, 10);
@@ -580,7 +580,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
             } else {
               // Keno Cơ Bản
               board.numbers.forEach((numStr) => {
-                if (drawNumbers.has(numStr)) matchCount++;
+                if (drawNumbers.has(String(numStr || '').trim().padStart(2, '0'))) matchCount++;
               });
 
               if (bac === 1 && matchCount === 1) boardPrize = 30000;
@@ -590,7 +590,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                 if (matchCount === 3) boardPrize = 200000;
               } else if (bac === 4) {
                 if (matchCount === 2) boardPrize = 20000;
-                if (matchCount === 3) boardPrize = 50000;
+                if (matchCount === 3) boardPrize = 60000;
                 if (matchCount === 4) boardPrize = 410000;
               } else if (bac === 5) {
                 if (matchCount === 3) boardPrize = 20000;
@@ -611,21 +611,21 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                 if (matchCount === 5) boardPrize = 60000;
                 if (matchCount === 6) boardPrize = 510000;
                 if (matchCount === 7) boardPrize = 5010000;
-                if (matchCount === 8) boardPrize = 200010000;
+                if (matchCount === 8) boardPrize = 100000000;
               } else if (bac === 9) {
                 if (matchCount === 0) boardPrize = 10000;
                 if (matchCount === 5) boardPrize = 20000;
                 if (matchCount === 6) boardPrize = 160000;
                 if (matchCount === 7) boardPrize = 1510000;
                 if (matchCount === 8) boardPrize = 12010000;
-                if (matchCount === 9) boardPrize = 800010000;
+                if (matchCount === 9) boardPrize = 100000000;
               } else if (bac === 10) {
                 if (matchCount === 0) boardPrize = 10000;
                 if (matchCount === 5) boardPrize = 20000;
                 if (matchCount === 6) boardPrize = 30000;
                 if (matchCount === 7) boardPrize = 50000;
                 if (matchCount === 8) boardPrize = 1000000;
-                if (matchCount === 9) boardPrize = 100010000;
+                if (matchCount === 9) boardPrize = 100000000;
                 if (matchCount === 10) boardPrize = jackpotPrizePerWinner;
               }
             }
@@ -678,7 +678,7 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                 boardPrize += ba.filter(x => x === num1).length * 100000;
               } else if (playType === 'Max3D+') {
                 if (num1 && num2) {
-                  if (hasTwoMatches(num1, num2, dacBiet)) boardPrize = 1000000000;
+                  if (hasTwoMatches(num1, num2, dacBiet)) boardPrize = 100000000;
                   else if (hasTwoMatches(num1, num2, nhat)) boardPrize = 40000000;
                   else if (hasTwoMatches(num1, num2, nhi)) boardPrize = 10000000;
                   else if (hasTwoMatches(num1, num2, ba)) boardPrize = 5000000;
@@ -694,10 +694,10 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
               } else if (playType === 'Max3D Pro') {
                 if (num1 && num2) {
                   // Max 3D Pro (Chọn 2 bộ 3 chữ số - bộ A và bộ B):
-                  // 1. Giải Đặc Biệt: Trúng đúng thứ tự 2 bộ số Đặc Biệt (2,000,000,000đ)
-                  if (num1 === dacBiet[0] && num2 === dacBiet[1]) boardPrize = 2000000000;
-                  // 2. Giải Phụ Đặc Biệt: Trúng ngược thứ tự 2 bộ số Đặc Biệt (400,000,000đ)
-                  else if (num1 === dacBiet[1] && num2 === dacBiet[0]) boardPrize = 400000000;
+                  // 1. Giải Đặc Biệt: Trúng đúng thứ tự 2 bộ số Đặc Biệt (200,000,000đ - x20.000)
+                  if (num1 === dacBiet[0] && num2 === dacBiet[1]) boardPrize = 200000000;
+                  // 2. Giải Phụ Đặc Biệt: Trúng ngược thứ tự 2 bộ số Đặc Biệt (100,000,000đ - x10.000)
+                  else if (num1 === dacBiet[1] && num2 === dacBiet[0]) boardPrize = 100000000;
                   // 3. Giải Nhất: Trúng cả 2 bộ số ở hạng Giải Nhất (30,000,000đ)
                   else if (hasTwoMatches(num1, num2, nhat)) boardPrize = 30000000;
                   // 4. Giải Nhì: Trúng cả 2 bộ số ở hạng Giải Nhì (10,000,000đ)
@@ -770,53 +770,84 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
           }
         } else if (game.code === 'lotto_535' || game.code === 'lotto_570') {
           const is570 = game.code === 'lotto_570';
-          const maxNum = is570 ? 70 : 35;
-          const jackpotBase = is570 ? 6000000000 : 3000000000;
-          const jackpotPrize = (draw.jackpotAmount && draw.jackpotAmount > 0)
-            ? Math.max(draw.jackpotAmount, jackpotBase)
-            : jackpotBase;
+          const jackpotBase = is570 ? 600000000 : 300000000;
+          const jackpotPrize = jackpotBase;
 
-          // Bảng trả thưởng Lotto 5/35 theo đúng bảng Excel quy ước (ngoài các giải liệt kê = 0đ)
-          const LOTTO535_MAIN_BAO_PRIZES: Record<number, {
+          type MainBaoRule = {
             baseCost: number;
             hit5Sp?: number;
             hit5NoSp?: number;
             hit4Sp: number;
             hit1to3Sp: number;
             hit0Sp?: number;
-          }> = {
-            4:  { baseCost: 310000,   hit4Sp: 5640000,    hit1to3Sp: 100000 },
-            6:  { baseCost: 60000,    hit5Sp: 3025000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000 },
-            7:  { baseCost: 210000,   hit5Sp: 3051000000, hit5NoSp: 12700000, hit4Sp: 10600000, hit1to3Sp: 120000 },
-            8:  { baseCost: 560000,   hit5Sp: 3078100000, hit5NoSp: 12800000, hit4Sp: 10700000, hit1to3Sp: 130000, hit0Sp: 10000 },
-            9:  { baseCost: 1260000,  hit5Sp: 3106450000, hit5NoSp: 12900000, hit4Sp: 10800000, hit1to3Sp: 140000, hit0Sp: 10000 },
-            10: { baseCost: 2520000,  hit5Sp: 3136260000, hit5NoSp: 13000000, hit4Sp: 10900000, hit1to3Sp: 150000, hit0Sp: 10000 },
-            11: { baseCost: 4620000,  hit5Sp: 3167810000, hit5NoSp: 13100000, hit4Sp: 11000000, hit1to3Sp: 160000, hit0Sp: 10000 },
-            12: { baseCost: 7920000,  hit5Sp: 3201460000, hit5NoSp: 13200000, hit4Sp: 11100000, hit1to3Sp: 170000, hit0Sp: 10000 },
-            13: { baseCost: 12870000, hit5Sp: 3237660000, hit5NoSp: 13300000, hit4Sp: 11200000, hit1to3Sp: 180000, hit0Sp: 10000 },
-            14: { baseCost: 20020000, hit5Sp: 3276960000, hit5NoSp: 13400000, hit4Sp: 11300000, hit1to3Sp: 190000, hit0Sp: 10000 },
-            15: { baseCost: 30030000, hit5Sp: 3320020000, hit5NoSp: 13500000, hit4Sp: 11400000, hit1to3Sp: 200000, hit0Sp: 10000 },
           };
-
-          const LOTTO535_SPECIAL_BAO_PRIZES: Record<number, {
+          type SpecialBaoRule = {
             hit5NoSp: number;
             hit4Sp: number;
             hit4NoSp: number;
             hit1to3Sp: number;
             hit0Sp: number;
-          }> = {
-            2:  { hit5NoSp: 20000000,   hit4Sp: 10000000,  hit4NoSp: 1000000,  hit1to3Sp: 200000,   hit0Sp: 20000 },
-            3:  { hit5NoSp: 30000000,   hit4Sp: 15000000,  hit4NoSp: 1500000,  hit1to3Sp: 300000,   hit0Sp: 30000 },
-            4:  { hit5NoSp: 45000000,   hit4Sp: 22500000,  hit4NoSp: 2250000,  hit1to3Sp: 450000,   hit0Sp: 45000 },
-            5:  { hit5NoSp: 67500000,   hit4Sp: 33750000,  hit4NoSp: 3375000,  hit1to3Sp: 675000,   hit0Sp: 67500 },
-            6:  { hit5NoSp: 101250000,  hit4Sp: 50625000,  hit4NoSp: 5062500,  hit1to3Sp: 1012500,  hit0Sp: 101250 },
-            7:  { hit5NoSp: 151875000,  hit4Sp: 75937500,  hit4NoSp: 7593750,  hit1to3Sp: 1518750,  hit0Sp: 151875 },
-            8:  { hit5NoSp: 227812500,  hit4Sp: 113906250, hit4NoSp: 11390625, hit1to3Sp: 2278125,  hit0Sp: 227813 },
-            9:  { hit5NoSp: 341718750,  hit4Sp: 170859375, hit4NoSp: 17085938, hit1to3Sp: 3417188,  hit0Sp: 341719 },
-            10: { hit5NoSp: 512578125,  hit4Sp: 256289063, hit4NoSp: 25628906, hit1to3Sp: 5125781,  hit0Sp: 512578 },
-            11: { hit5NoSp: 768867188,  hit4Sp: 384433594, hit4NoSp: 38443359, hit1to3Sp: 7688672,  hit0Sp: 768867 },
-            12: { hit5NoSp: 1153300781, hit4Sp: 576650391, hit4NoSp: 57665039, hit1to3Sp: 11533008, hit0Sp: 1153301 },
           };
+
+          // Bảng trả thưởng Lotto 5/35 & 5/70 theo đúng bảng Excel quy ước (ngoài các giải liệt kê = 0đ)
+          const LOTTO535_MAIN_BAO_PRIZES: Record<number, MainBaoRule> = {
+            4:  { baseCost: 310000,   hit4Sp: 5640000,   hit1to3Sp: 100000 },
+            6:  { baseCost: 60000,    hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 10000 },
+            7:  { baseCost: 210000,   hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 10000 },
+            8:  { baseCost: 560000,   hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            9:  { baseCost: 1260000,  hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            10: { baseCost: 2520000,  hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            11: { baseCost: 4620000,  hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            12: { baseCost: 7920000,  hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            13: { baseCost: 12870000, hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            14: { baseCost: 20020000, hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+            15: { baseCost: 30030000, hit5Sp: 300000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000, hit0Sp: 10000 },
+          };
+
+          const LOTTO570_MAIN_BAO_PRIZES: Record<number, MainBaoRule> = {
+            4:  { baseCost: 310000,   hit4Sp: 38000000,  hit1to3Sp: 100000 },
+            6:  { baseCost: 60000,    hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000 },
+            7:  { baseCost: 210000,   hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 20000 },
+            8:  { baseCost: 560000,   hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            9:  { baseCost: 1260000,  hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            10: { baseCost: 2520000,  hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            11: { baseCost: 4620000,  hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            12: { baseCost: 7920000,  hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            13: { baseCost: 12870000, hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            14: { baseCost: 20020000, hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+            15: { baseCost: 30030000, hit5Sp: 600000000, hit5NoSp: 12600000, hit4Sp: 10500000, hit1to3Sp: 110000, hit0Sp: 10000 },
+          };
+
+          const LOTTO535_SPECIAL_BAO_PRIZES: Record<number, SpecialBaoRule> = {
+            2:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            3:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            4:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            5:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            6:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            7:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            8:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            9:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            10: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            11: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+            12: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 1000000, hit1to3Sp: 200000, hit0Sp: 10000 },
+          };
+
+          const LOTTO570_SPECIAL_BAO_PRIZES: Record<number, SpecialBaoRule> = {
+            2:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            3:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            4:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            5:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            6:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            7:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            8:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            9:  { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            10: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            11: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+            12: { hit5NoSp: 12600000, hit4Sp: 10500000, hit4NoSp: 2000000, hit1to3Sp: 110000, hit0Sp: 20000 },
+          };
+
+          const mainBaoTable = is570 ? LOTTO570_MAIN_BAO_PRIZES : LOTTO535_MAIN_BAO_PRIZES;
+          const specialBaoTable = is570 ? LOTTO570_SPECIAL_BAO_PRIZES : LOTTO535_SPECIAL_BAO_PRIZES;
 
           // Phân biệt rõ ràng 5 số thường (drawMain) và 1 số đặc biệt (drawSpecial)
           let drawMain: string[] = [];
@@ -845,7 +876,6 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
 
             allBoards.forEach((board) => {
               let boardPrize = 0;
-              let subTickets: { main: string[]; special: string }[] = [];
 
               let mainPool = Array.from(new Set(
                 (board.numbers || [])
@@ -869,38 +899,49 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                 mainPool = mainPool.slice(0, 5);
               }
 
-              if (!is570) {
-                const matchCount = mainPool.filter((n: string) => drawMainSet.has(n)).length;
-                const hasSpecial = specialPool.some((s: string) => s === drawSpecial);
-                let baseBoardCost = 10000;
+              const matchCount = mainPool.filter((n: string) => drawMainSet.has(n)).length;
+              const hasSpecial = specialPool.some((s: string) => s === drawSpecial);
+              let baseBoardCost = 10000;
 
-                if (mainPool.length === 5 && specialPool.length >= 2) {
-                  // Bao số ĐB (Bao 2 -> Bao 12)
-                  const rule = LOTTO535_SPECIAL_BAO_PRIZES[specialPool.length];
-                  baseBoardCost = specialPool.length * 10000;
-                  if (rule) {
-                    if (matchCount === 5 && hasSpecial) boardPrize = jackpotPrize;
-                    else if (matchCount === 5 && !hasSpecial) boardPrize = rule.hit5NoSp;
-                    else if (matchCount === 4 && hasSpecial) boardPrize = rule.hit4Sp;
-                    else if (matchCount === 4 && !hasSpecial) boardPrize = rule.hit4NoSp;
-                    else if (matchCount >= 1 && matchCount <= 3 && hasSpecial) boardPrize = rule.hit1to3Sp;
-                    else if (matchCount === 0 && hasSpecial) boardPrize = rule.hit0Sp;
-                  }
-                } else if (mainPool.length === 4 || (mainPool.length >= 6 && mainPool.length <= 15)) {
-                  // Bao số chính (Bao 4, Bao 6 -> Bao 15)
-                  const rule = LOTTO535_MAIN_BAO_PRIZES[mainPool.length];
-                  if (rule) {
-                    baseBoardCost = rule.baseCost;
-                    const jackpotExtra = Math.max(0, jackpotPrize - 3000000000);
-                    if (matchCount === 5 && hasSpecial && rule.hit5Sp) boardPrize = rule.hit5Sp + jackpotExtra;
-                    else if (matchCount === 5 && !hasSpecial && rule.hit5NoSp) boardPrize = rule.hit5NoSp;
-                    else if (matchCount === 4 && hasSpecial) boardPrize = rule.hit4Sp;
-                    else if (matchCount >= 1 && matchCount <= 3 && hasSpecial) boardPrize = rule.hit1to3Sp;
-                    else if (matchCount === 0 && hasSpecial && rule.hit0Sp) boardPrize = rule.hit0Sp;
-                  }
-                } else if (mainPool.length === 5) {
-                  // Cơ bản (5 số chính + 1 số ĐB)
-                  baseBoardCost = 10000;
+              if (mainPool.length === 5 && specialPool.length >= 2) {
+                // Bao số ĐB (Bao 2 -> Bao 12)
+                const rule = specialBaoTable[specialPool.length];
+                baseBoardCost = specialPool.length * 10000;
+                if (rule) {
+                  if (matchCount === 5 && hasSpecial) boardPrize = jackpotPrize;
+                  else if (matchCount === 5 && !hasSpecial) boardPrize = rule.hit5NoSp;
+                  else if (matchCount === 4 && hasSpecial) boardPrize = rule.hit4Sp;
+                  else if (matchCount === 4 && !hasSpecial) boardPrize = rule.hit4NoSp;
+                  else if (matchCount >= 1 && matchCount <= 3 && hasSpecial) boardPrize = rule.hit1to3Sp;
+                  else if (matchCount === 0 && hasSpecial) boardPrize = rule.hit0Sp;
+                }
+              } else if (mainPool.length === 4 || (mainPool.length >= 6 && mainPool.length <= 15)) {
+                // Bao số chính (Bao 4, Bao 6 -> Bao 15)
+                const rule = mainBaoTable[mainPool.length];
+                if (rule) {
+                  baseBoardCost = rule.baseCost;
+                  const jackpotExtra = Math.max(0, jackpotPrize - jackpotBase);
+                  if (matchCount === 5 && hasSpecial && rule.hit5Sp) boardPrize = rule.hit5Sp + jackpotExtra;
+                  else if (matchCount === 5 && !hasSpecial && rule.hit5NoSp) boardPrize = rule.hit5NoSp;
+                  else if (matchCount === 4 && hasSpecial) boardPrize = rule.hit4Sp;
+                  else if (matchCount >= 1 && matchCount <= 3 && hasSpecial) boardPrize = rule.hit1to3Sp;
+                  else if (matchCount === 0 && hasSpecial && rule.hit0Sp) boardPrize = rule.hit0Sp;
+                }
+              } else if (mainPool.length === 5) {
+                // Cơ bản (5 số chính + 1 số ĐB)
+                baseBoardCost = 10000;
+                if (is570) {
+                  if (matchCount === 5 && hasSpecial) boardPrize = jackpotPrize;
+                  else if (matchCount === 5 && !hasSpecial) boardPrize = 10000000;
+                  else if (matchCount === 4 && hasSpecial) boardPrize = 10000000;
+                  else if (matchCount === 4 && !hasSpecial) boardPrize = 9000000;
+                  else if (matchCount === 3 && hasSpecial) boardPrize = 9000000;
+                  else if (matchCount === 3 && !hasSpecial) boardPrize = 5000000;
+                  else if (matchCount === 2 && hasSpecial) boardPrize = 5000000;
+                  else if (matchCount === 1 && hasSpecial) boardPrize = 1000000;
+                  else if (matchCount === 0 && hasSpecial) boardPrize = 10000;
+                  else if (matchCount === 1 && !hasSpecial) boardPrize = 10000;
+                } else {
                   if (matchCount === 5 && hasSpecial) boardPrize = jackpotPrize;
                   else if (matchCount === 5 && !hasSpecial) boardPrize = 10000000;
                   else if (matchCount === 4 && hasSpecial) boardPrize = 5000000;
@@ -909,74 +950,11 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                   else if (matchCount === 3 && !hasSpecial) boardPrize = 30000;
                   else if (matchCount >= 0 && matchCount <= 2 && hasSpecial) boardPrize = 10000;
                 }
-
-                if (boardPrize > 0) {
-                  isWinner = true;
-                  const multiplier = Math.max(1, Math.round((board.cost || baseBoardCost) / baseBoardCost));
-                  prizeAmount += boardPrize * multiplier;
-                }
-                return;
               }
-
-              // Luôn đảm bảo có pool số đặc biệt để duyệt (kể cả khi không có số ĐB thì vẫn tính giải số thường)
-              const effectiveSpecialPool = specialPool.length > 0 ? specialPool : [''];
-
-              if (mainPool.length === 4) {
-                // Bao 4
-                for (let i = 1; i <= maxNum; i++) {
-                  const num = String(i).padStart(2, '0');
-                  if (!mainPool.includes(num)) {
-                    effectiveSpecialPool.forEach((s: string) => {
-                      subTickets.push({ main: [...mainPool, num], special: s });
-                    });
-                  }
-                }
-              } else if (mainPool.length >= 5) {
-                // Cơ bản (5 số), Bao 6-15
-                const combinations = getCombinationsList(mainPool, 5);
-                combinations.forEach((combo: string[]) => {
-                  effectiveSpecialPool.forEach((s: string) => {
-                    subTickets.push({ main: combo, special: s });
-                  });
-                });
-              }
-
-              subTickets.forEach((ticket: { main: string[]; special: string }) => {
-                let matchCount = 0;
-                const hasSpecial = Boolean(ticket.special && ticket.special === drawSpecial);
-                ticket.main.forEach((num: string) => {
-                  if (drawMain.includes(num)) matchCount++;
-                });
-
-                if (is570) {
-                  // Cơ cấu thưởng Lotto 5/70 (Mega Millions) theo bảng tỉ lệ thắng chuẩn:
-                  // 1. Trúng 5 số trắng + 1 số Mega Ball: 6,000,000,000đ (Jackpot)
-                  if (matchCount === 5 && hasSpecial) boardPrize += jackpotPrize;
-                  // 2. Trúng 5 số trắng + 0 Mega Ball: 10,000,000đ
-                  else if (matchCount === 5 && !hasSpecial) boardPrize += 10000000;
-                  // 3. Trúng 4 số trắng + 1 số Mega Ball: 10,000,000đ
-                  else if (matchCount === 4 && hasSpecial) boardPrize += 10000000;
-                  // 4. Trúng 4 số trắng + 0 Mega Ball: 9,000,000đ
-                  else if (matchCount === 4 && !hasSpecial) boardPrize += 9000000;
-                  // 5. Trúng 3 số trắng + 1 số Mega Ball: 9,000,000đ
-                  else if (matchCount === 3 && hasSpecial) boardPrize += 9000000;
-                  // 6. Trúng 3 số trắng + 0 Mega Ball: 5,000,000đ
-                  else if (matchCount === 3 && !hasSpecial) boardPrize += 5000000;
-                  // 7. Trúng 2 số trắng + 1 số Mega Ball: 5,000,000đ
-                  else if (matchCount === 2 && hasSpecial) boardPrize += 5000000;
-                  // 8. Trúng 1 số trắng + 1 Mega Ball: 1,000,000đ
-                  else if (matchCount === 1 && hasSpecial) boardPrize += 1000000;
-                  // 9. Trúng 0 số trắng + 1 Mega Ball: 100,000đ
-                  else if (matchCount === 0 && hasSpecial) boardPrize += 100000;
-                  // 10. Trúng 1 số trắng + 0 Mega Ball: 10,000đ
-                  else if (matchCount === 1 && !hasSpecial) boardPrize += 10000;
-                }
-              });
 
               if (boardPrize > 0) {
                 isWinner = true;
-                const comboCount = Math.max(1, subTickets.length);
-                const multiplier = Math.max(1, Math.round((board.cost || 10000) / comboCount / 10000));
+                const multiplier = Math.max(1, Math.round((board.cost || baseBoardCost) / baseBoardCost));
                 prizeAmount += boardPrize * multiplier;
               }
             });
@@ -991,59 +969,76 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
 
           allBoards.forEach((board) => {
             let boardPrize = 0;
-            const mainPool = (board.numbers || []).map(n => String(n).trim().padStart(2, '0'));
-            let subCombos: string[][] = [];
+            const mainPool = Array.from(new Set((board.numbers || []).map(n => String(n).trim().padStart(2, '0'))));
+            const matchCount = mainPool.filter(n => drawMain6.includes(n)).length;
+            const hasSpecial = specialNumber ? mainPool.includes(specialNumber) : false;
 
-            if (mainPool.length === 5) {
-              // Bao 5: Chọn 5 số, kết hợp với các số còn lại (1..45 với Mega, 1..55 với Power)
-              const maxNum = isMega ? 45 : 55;
-              for (let i = 1; i <= maxNum; i++) {
-                const s = String(i).padStart(2, '0');
-                if (!mainPool.includes(s)) {
-                  subCombos.push([...mainPool, s]);
-                }
+            const C = (n: number, k: number): number => {
+              if (k < 0 || k > n) return 0;
+              let r = 1;
+              for (let i = 1; i <= k; i++) r = (r * (n - i + 1)) / i;
+              return Math.round(r);
+            };
+            const baseCost = mainPool.length === 5
+              ? (isMega ? 40 : 50) * 10000
+              : Math.max(1, C(mainPool.length, 6)) * 10000;
+            const multiplier = Math.max(1, Math.round((board.cost || baseCost) / baseCost));
+
+            if (isMega) {
+              // Bảng trả thưởng Mega 6/45 theo đúng Excel (rows 165-212)
+              if (mainPool.length === 5) {
+                if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = 300000;
+                else if (matchCount === 3) boardPrize = 30000;
+                else if (matchCount === 2) boardPrize = 20000;
+              } else {
+                if (matchCount >= 6) boardPrize = 200000000;
+                else if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = 300000;
+                else if (matchCount === 3) boardPrize = 30000;
               }
-            } else if (mainPool.length >= 6) {
-              subCombos = getCombinationsList(mainPool, 6);
-            }
-
-            const totalCombos = Math.max(1, subCombos.length);
-            const multiplier = Math.max(1, Math.round((board.cost || 10000) / totalCombos / 10000));
-
-            // Đánh giá xem trên toàn bộ tập số của board này có trúng đủ 6 số chính không (Jackpot 1)
-            const boardMainMatches = mainPool.filter(n => drawMain6.includes(n)).length;
-            const boardHasJackpot1 = isPower && (boardMainMatches >= 6);
-
-            subCombos.forEach((combo) => {
-              let matchCount = 0;
-              let hasSpecial = false;
-
-              combo.forEach((numStr) => {
-                if (drawMain6.includes(numStr)) matchCount++;
-                else if (specialNumber && numStr === specialNumber) hasSpecial = true;
-              });
-
-              let singlePrize = 0;
-              if (isMega) {
-                if (matchCount === 3) singlePrize = 30000;
-                else if (matchCount === 4) singlePrize = 300000;
-                else if (matchCount === 5) singlePrize = 10000000;
-                else if (matchCount >= 6) singlePrize = 800000000; // Jackpot
-              } else if (isPower) {
-                if (matchCount === 3) singlePrize = 50000; // Giải Ba: 50.000đ
-                else if (matchCount === 4) singlePrize = 500000; // Giải Nhì: 500.000đ
-                else if (matchCount === 5 && !hasSpecial) singlePrize = 40000000; // Giải Nhất: 40.000.000đ
-                else if (matchCount === 5 && hasSpecial) {
-                  // Nếu trong vé Bao đã có combo ăn Jackpot 1 thì các combo 5 số + đặc biệt được tính là Giải Nhất (40tr)
-                  singlePrize = boardHasJackpot1 ? 40000000 : 1500000000; // Jackpot 2: 1.5 Tỷ
-                } else if (matchCount === 6) {
-                  singlePrize = 2000000000; // Jackpot 1: 2 Tỷ
+            } else if (isPower) {
+              // Bảng trả thưởng Power 6/55 theo đúng Excel (rows 106-164)
+              const baoSize = mainPool.length;
+              if (baoSize === 5) {
+                if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = 17000000;
+                else if (matchCount === 3) boardPrize = 500000;
+                else if (matchCount === 2) boardPrize = 200000;
+              } else if (baoSize >= 7 && baoSize <= 11) {
+                if (matchCount >= 6 && hasSpecial) boardPrize = 300000000;
+                else if (matchCount >= 6) boardPrize = 200000000;
+                else if (matchCount === 5 && hasSpecial) boardPrize = 150000000;
+                else if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = 1700000;
+                else if (matchCount === 3) {
+                  if (baoSize === 7) boardPrize = 50000;
+                  else if (baoSize === 8) boardPrize = 100000;
+                  else if (baoSize === 9) boardPrize = 200000;
+                  else boardPrize = 300000; // Bao 10, Bao 11
+                }
+              } else if (baoSize >= 12) {
+                if (matchCount >= 6) boardPrize = 200000000;
+                else if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = baoSize >= 13 ? 15000000 : 1700000;
+                else if (matchCount === 3) {
+                  if (baoSize === 12) boardPrize = 400000;
+                  else if (baoSize === 13) boardPrize = 600000;
+                  else if (baoSize === 14) boardPrize = 800000;
+                  else if (baoSize === 15) boardPrize = 900000;
+                  else boardPrize = 1000000; // Bao 18
                 }
               } else {
-                if (matchCount >= 3) singlePrize = 100000;
+                // Cơ bản (6 số)
+                if (matchCount >= 6) boardPrize = 200000000;
+                else if (matchCount === 5 && hasSpecial) boardPrize = 150000000;
+                else if (matchCount === 5) boardPrize = 100000000;
+                else if (matchCount === 4) boardPrize = 1700000;
+                else if (matchCount === 3) boardPrize = 50000;
               }
-              boardPrize += singlePrize;
-            });
+            } else {
+              if (matchCount >= 3) boardPrize = 100000;
+            }
 
             if (boardPrize > 0) {
               isWinner = true;
@@ -1184,40 +1179,64 @@ export const processDrawResults = async (drawId: string, options?: { forceReproc
                                singlePrize += Math.round(betPerNum * 2.7);
                             }
                         }
-                     } else if ((pTypeLower.includes('2 số') || pTypeLower.includes('2 so') || numLen === 2) && numLen === 2) {
-                        // Trúng 2 số: x90
-                        if (w[0]?.length >= 5) {
-                            if (w[0].slice(-2) === ticketStr) singlePrize += betPerNum * 90;
-                            if (w[0].slice(0, 2) === ticketStr) singlePrize += betPerNum * 90;
+                     } else if (pTypeLower.includes('5 số') || pTypeLower.includes('5 so') || numLen === 5) {
+                        // Lô tô 5 số (27 giải MB):
+                        // - ĐB (w[0]) hoặc Giải Nhất (w[1]): trùng 5 số -> x90,000
+                        // - Giải Nhì (w[2..3]) & Giải Ba (w[4..9]): trùng 5 số -> x10
+                        // - Giải Tư & Năm (w[10..19]): trùng 4 số cuối -> x10
+                        // - Giải Sáu (w[20..22]): trùng 3 số cuối -> x10
+                        // - Giải Bảy (w[23..26]): trùng 2 số cuối -> x10
+                        const target5 = String(ticketStr || '').trim().padStart(5, '0').slice(-5);
+                        const wClean = w.map((x: any) => String(x || '').trim());
+                        for (const idx of [0, 1]) {
+                          if (wClean[idx] && wClean[idx].padStart(5, '0').slice(-5) === target5) {
+                            singlePrize += betPerNum * 20000;
+                          }
                         }
-                        if (w[1]?.length >= 5) {
-                            if (w[1].slice(-2) === ticketStr) singlePrize += betPerNum * 90;
-                            if (w[1].slice(0, 2) === ticketStr) singlePrize += betPerNum * 90;
+                        for (let i = 2; i <= 9 && i < wClean.length; i++) {
+                          if (wClean[i] && wClean[i].padStart(5, '0').slice(-5) === target5) {
+                            singlePrize += betPerNum * 10;
+                          }
                         }
-                     } else if ((pTypeLower.includes('3 số') || pTypeLower.includes('3 so') || numLen === 3) && numLen === 3) {
-                        // Trúng 3 số: x900
-                        if (w[0]?.length >= 5) {
-                            if (w[0].slice(-3) === ticketStr) singlePrize += betPerNum * 900;
-                            if (w[0].slice(0, 3) === ticketStr) singlePrize += betPerNum * 900;
+                        const target4 = target5.slice(-4);
+                        for (let i = 10; i <= 19 && i < wClean.length; i++) {
+                          if (wClean[i] && wClean[i].padStart(4, '0').slice(-4) === target4) {
+                            singlePrize += betPerNum * 10;
+                          }
                         }
-                        if (w[1]?.length >= 5) {
-                            if (w[1].slice(-3) === ticketStr) singlePrize += betPerNum * 900;
-                            if (w[1].slice(0, 3) === ticketStr) singlePrize += betPerNum * 900;
+                        const target3 = target5.slice(-3);
+                        for (let i = 20; i <= 22 && i < wClean.length; i++) {
+                          if (wClean[i] && wClean[i].padStart(3, '0').slice(-3) === target3) {
+                            singlePrize += betPerNum * 10;
+                          }
                         }
-                     } else if ((pTypeLower.includes('4 số') || pTypeLower.includes('4 so') || numLen === 4) && numLen === 4) {
-                        // Trúng 4 số: x9000
-                        if (w[0]?.length >= 5) {
-                            if (w[0].slice(-4) === ticketStr) singlePrize += betPerNum * 9000;
-                            if (w[0].slice(0, 4) === ticketStr) singlePrize += betPerNum * 9000;
+                        const target2 = target5.slice(-2);
+                        for (let i = 23; i <= 26 && i < wClean.length; i++) {
+                          if (wClean[i] && wClean[i].padStart(2, '0').slice(-2) === target2) {
+                            singlePrize += betPerNum * 10;
+                          }
                         }
-                        if (w[1]?.length >= 5) {
-                            if (w[1].slice(-4) === ticketStr) singlePrize += betPerNum * 9000;
-                            if (w[1].slice(0, 4) === ticketStr) singlePrize += betPerNum * 9000;
+                     } else {
+                        // Lô tô 2 / 3 / 4 số (4 cửa: cuối ĐB, đầu ĐB, cuối Giải Nhất, đầu Giải Nhất)
+                        const digitCfg =
+                          (pTypeLower.includes('2 số') || pTypeLower.includes('2 so') || numLen === 2) && numLen === 2 ? { d: 2, tailDbRate: 90 }
+                          : (pTypeLower.includes('3 số') || pTypeLower.includes('3 so') || numLen === 3) && numLen === 3 ? { d: 3, tailDbRate: 900 }
+                          : (pTypeLower.includes('4 số') || pTypeLower.includes('4 so') || numLen === 4) && numLen === 4 ? { d: 4, tailDbRate: 5000 }
+                          : null;
+                        if (digitCfg) {
+                          const { d, tailDbRate } = digitCfg;
+                          const target = String(ticketStr || '').trim().padStart(d, '0').slice(-d);
+                          const specialStr = String(w[0] || '').trim();
+                          const g1Str = String(w[1] || '').trim();
+                          if (specialStr.length >= 5) {
+                            if (specialStr.slice(-d) === target) singlePrize += betPerNum * tailDbRate;
+                            if (specialStr.slice(0, d) === target) singlePrize += betPerNum * 10;
+                          }
+                          if (g1Str.length >= 5) {
+                            if (g1Str.slice(-d) === target) singlePrize += betPerNum * 10;
+                            if (g1Str.slice(0, d) === target) singlePrize += betPerNum * 10;
+                          }
                         }
-                     } else if ((pTypeLower.includes('5 số') || pTypeLower.includes('5 so') || numLen === 5) && numLen === 5) {
-                        // Trúng 5 số: x90,000
-                        if (w[0] === ticketStr) singlePrize += betPerNum * 90000;
-                        if (w[1] === ticketStr) singlePrize += betPerNum * 90000;
                      }
                   } else {
                      if (w2.includes(ticketStr)) singlePrize = 10000;
